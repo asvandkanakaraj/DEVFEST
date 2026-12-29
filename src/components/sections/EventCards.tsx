@@ -6,6 +6,7 @@ import BorderGlow from "@/components/ui/BorderGlow";
 import { openEvent } from "@/components/ui/EventDialog";
 import { FitWords } from "@/components/ui/FitWords";
 import PixelTransition from "@/components/ui/PixelTransition";
+import { Voices } from "@/components/ui/Voices";
 import { events, type FestEvent } from "@/content/devfest";
 
 function Card({ e, i, onFocus }: { e: FestEvent; i: number; onFocus?: () => void }) {
@@ -19,7 +20,7 @@ function Card({ e, i, onFocus }: { e: FestEvent; i: number; onFocus?: () => void
             firstContent={
               <div className="ecard__front">
                 <EventArt index={i} weight={5} />
-                <span className="heading">{e.name}</span>
+                <Voices text={e.name} className="ecard__name" />
                 {e.kind === "Workshop" && <span className="tag">Workshop</span>}
               </div>
             }

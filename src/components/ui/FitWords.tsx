@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { canvasFont, loadVoices, monaFamily, type Voice } from "@/lib/voices";
 
-type Line = { text: string; size: number; y: number };
+type Line = { text: string; size: number; y: number; voice: Voice };
 
 /**
  * Sets a phrase as a solid block: every line is as wide as the box, so short words come out tall and
- * long ones low, and the whole fills the height. The line breaks that need the least stretching win.
+ * long ones low, and the whole fills the height. Lines take turns between the two voices. The line breaks that need the least stretching win.
  */
 export function FitWords({ text, className }: { text: string; className?: string }) {
   const ref = useRef<SVGSVGElement>(null);
@@ -15,12 +16,12 @@ export function FitWords({ text, className }: { text: string; className?: string
     const el = ref.current;
     if (!el) return;
     let gone = false;
-    const font = getComputedStyle(document.documentElement).getPropertyValue("--font-anton");
+    const font = monaFamily();
     const fit = () => {
       const { width, height } = el.getBoundingClientRect();
       if (gone || !width) return;
       const c = document.createElement("canvas").getContext("2d")!;
-      c.font = `100px ${font}`;
+      c.font = canvasFont("tight", 100, font);
       const cap = c.measureText("H").actualBoundingBoxAscent / 100;
       const words = text.toUpperCase().split(" ");
       const want = (100 * height) / width;
@@ -29,10 +30,13 @@ export function FitWords({ text, className }: { text: string; className?: string
         const rows = [words[0]];
         words.slice(1).forEach((w, i) => (mask & (1 << i) ? rows.push(w) : (rows[rows.length - 1] += ` ${w}`)));
         let y = 0;
-        const lines = rows.map((r) => {
+        const lines = rows.map((r, k): Line => {
+          // the last line is always the heavy one
+          const voice = (rows.length - k) % 2 ? "tight" : "wide";
+          c.font = canvasFont(voice, 100, font);
           const size = 100 / (c.measureText(r).width / 100);
           y += size * cap + (y ? 3 : 0);
-          return { text: r, size, y };
+          return { text: r, size, y, voice };
         });
         // fill the box, but keep a short word from towering over the rest
         const sizes = lines.map((l) => l.size);
@@ -45,7 +49,7 @@ export function FitWords({ text, className }: { text: string; className?: string
       setSet(best);
     };
     const ro = new ResizeObserver(fit);
-    document.fonts.load(`40px ${font}`).then(() => !gone && ro.observe(el));
+    loadVoices(font).then(() => !gone && ro.observe(el));
     return () => {
       gone = true;
       ro.disconnect();
@@ -54,7 +58,7 @@ export function FitWords({ text, className }: { text: string; className?: string
   return (
     <svg ref={ref} className={className} viewBox={`0 0 100 ${set?.h ?? 100}`} preserveAspectRatio="none" role="img" aria-label={text}>
       {set?.lines.map((l, i) => (
-        <text key={l.text} x="0" y={l.y} fontSize={l.size} textLength="100" lengthAdjust="spacingAndGlyphs" fill={i === set.lines.length - 1 ? "var(--pink)" : "currentColor"}>{l.text}</text>
+        <text key={l.text} className={`v-${l.voice}`} x="0" y={l.y} fontSize={l.size} textLength="100" lengthAdjust="spacingAndGlyphs" fill={i === set.lines.length - 1 ? "var(--pink)" : "currentColor"}>{l.text}</text>
       ))}
     </svg>
   );

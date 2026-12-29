@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { noise1 } from "@/lib/voronoi";
 import { SEA, bridge, bridgeFrag, bridgeVert, seaFrag, seaVert } from "./bay";
+import { palmFrag, palmVert, palms } from "./palm";
 
 /*
  * The hero skyline. Every tower is a hollow stack of blocks in one instanced mesh. A tower's whole
@@ -98,7 +99,6 @@ void main() {
     }
   }
   if (aInfo.z >= 0.) p.x += sin(uTime * .95 + uBase[int(aInfo.z + .5)].x * .37) * p.y * p.y * .00085;
-  else if (aInfo.y > 5.5) p.x += sin(uTime * 1.3 + aPos.z * 9. + aPos.x * .1) * aPos.y * aPos.y * .012; /* palms in the wind */
   vec3 n = normal, q = position * aSize * size;
   if (spin != vec3(0.)) { mat3 m = turn(spin); n = m * n; q = m * q; }
   vN = n;
@@ -111,7 +111,7 @@ void main() {
 }
 `.replace("SEA", SEA.toFixed(2));
 
-/* Kinds. 0 punched windows, 1 vertical strips, 2 ribbon balconies, 3 plain, 4 pink, 5 dark with bright windows, 6 black */
+/* Kinds. 0 punched windows, 1 vertical strips, 2 ribbon balconies, 3 plain, 4 pink, 5 dark with bright windows */
 const frag = /* glsl */ `
 precision highp float;
 uniform vec3 uCream, uPink, uInk;
@@ -128,12 +128,11 @@ void main() {
     if (vKind < .5) win = bar(f.x, .2, .8, w.x) * bar(f.y, .22, .8, w.y);
     else if (vKind < 1.5) win = bar(f.x, .3, .74, w.x);
     else if (vKind < 2.5) win = bar(f.y, .34, .96, w.y);
-    else if (vKind > 4.5 && vKind < 5.5) win = bar(f.x, .26, .74, w.x) * bar(f.y, .28, .72, w.y);
+    else if (vKind > 4.5) win = bar(f.x, .26, .74, w.x) * bar(f.y, .28, .72, w.y);
   }
   vec3 wall = vKind > 3.5 && vKind < 4.5 ? uPink : uCream;
   vec3 col = mix(uInk, wall, s);
-  if (vKind > 5.5) col = uInk;
-  else if (vKind > 4.5) col = mix(mix(uInk, uCream, .13 * s + .03), uCream * .95, win);
+  if (vKind > 4.5) col = mix(mix(uInk, uCream, .13 * s + .03), uCream * .95, win);
   else col = mix(col, uInk, win * .95);
   gl_FragColor = vec4(col, 1.);
 }
@@ -204,7 +203,7 @@ type Strike = { mesh: THREE.Mesh; tower: number; hit: THREE.Vector3; at: THREE.V
 /** x, z, width, depth, floors, kind, top (0 flat, 1 stepped, 2 stepped with spire, 3 pink sign) */
 const PLAN: number[][] = [
   // the near shore, under the text; the bay and its bridge open up beside it
-  [-46, -8, 5, 4, 8, 1, 0], [-40, -4, 5, 4, 6, 0, 0], [-35, -9, 4, 4, 9, 5, 0], [-30.5, -3, 4, 4, 7, 2, 0], [-26, -8, 4, 4, 8, 0, 0], [-22, -3, 4, 4, 5, 1, 0],
+  [-46, -8, 5, 4, 6, 1, 0], [-40, -4, 5, 4, 4, 0, 0], [-35, -9, 4, 4, 6, 5, 0], [-30.5, -3, 4, 4, 4, 2, 0], [-26, -8, 4, 4, 5, 0, 0], [-22, -3, 4, 4, 3, 1, 0],
   // the climb
   [-3, -8, 4, 4, 9, 0, 1], [2, -3, 4, 4, 7, 2, 3], [6, -10, 4, 4, 13, 5, 0], [9.5, -4, 5, 4, 11, 1, 1],
   // downtown
@@ -294,14 +293,6 @@ export class CityField {
       this.towers.push({ x, z, tiers, H, kind, boxes, t: -1, pending: false });
     });
 
-    // pixel palms along the front
-    [[-43, 3.5], [-36, 4], [-26.5, 4.5], [-21, 4], [-4, 4], [5.5, 5], [9.5, 4], [17.5, 5.5], [28.5, 6], [32, 4.5], [40, 5]].forEach(([x, z], i) => {
-      const h = 3 + noise1(i, 12) * 1.8;
-      for (let k = 0; k < 6; k++) block(x + Math.sin(k * 0.35) * 0.35, (k + 0.5) * (h / 6), z, 0.3, h / 6, 0.3, 6, -1);
-      const tx = x + 0.34;
-      [[0, 0.1], [0.45, 0.35], [-0.45, 0.35], [0.9, 0.4], [-0.9, 0.4], [1.35, 0.15], [-1.35, 0.15], [1.65, -0.3], [-1.65, -0.3], [0.3, 0.75], [-0.35, 0.75], [0.75, -0.1], [-0.75, -0.1], [1.05, -0.5], [-1.05, -0.5]].forEach(([a, b]) => block(tx + a, h + b, z, 0.46, 0.32, 0.46, 6, -1));
-    });
-
     const box = new THREE.BoxGeometry(1, 1, 1);
     const g = new THREE.InstancedBufferGeometry();
     g.index = box.index;
@@ -333,6 +324,12 @@ export class CityField {
       this.scene.add(mesh);
       this.trash.push(geo, m);
     });
+    const palmGeo = palms([[-44, 3.2, 6.4], [-36.5, 3.8, 5.6], [-26.6, 3.6, 7.2], [-20.6, 4.2, 5.4], [-4.6, 3.8, 6.8], [5.6, 4.6, 5.8], [11.8, 3.4, 7.4], [17.6, 5, 6], [28.6, 5.2, 7], [34, 4, 5.6], [41, 4.6, 6.8]]);
+    const palmMat = new THREE.ShaderMaterial({ vertexShader: palmVert, fragmentShader: palmFrag, uniforms: this.uniforms, side: THREE.DoubleSide });
+    const grove = new THREE.Mesh(palmGeo, palmMat);
+    grove.frustumCulled = false;
+    this.scene.add(grove);
+    this.trash.push(palmGeo, palmMat);
     const seaGeo = new THREE.PlaneGeometry(700, 500).rotateX(-Math.PI / 2).translate(0, SEA, -80);
     const seaMat = new THREE.ShaderMaterial({ vertexShader: seaVert, fragmentShader: seaFrag, uniforms: this.uniforms });
     const sea = new THREE.Mesh(seaGeo, seaMat);

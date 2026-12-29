@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EventArt } from "@/components/art/EventArt";
+import { Voices } from "@/components/ui/Voices";
 import { events } from "@/content/devfest";
 import { scroller } from "@/lib/scroll";
 
@@ -29,10 +30,11 @@ export function EventDialog() {
       <div className="dialog__in">
         <EventArt index={i} className="dialog__art" />
         <div>
-          <p>{e.kind}</p>
-          <h3 id="event-title" className="heading">{e.name}</h3>
+          <p className="dialog__kind">{e.kind}</p>
+          <h3 id="event-title" className="display"><Voices text={e.name} /></h3>
         </div>
-        <p>{e.details ?? e.tagline}</p>
+        <p className="heading">{e.tagline}</p>
+        {e.details && <p className="copy">{e.details}</p>}
         {facts.length > 0 && <dl className="dialog__facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="heading">{v}</dd></div>)}</dl>}
         {e.rules && <ul className="dialog__rules">{e.rules.map((r) => <li key={r}>{r}</li>)}</ul>}
         <button type="button" className="btn dialog__x" onClick={() => ref.current?.close()}>Close</button>

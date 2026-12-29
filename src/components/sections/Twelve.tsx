@@ -6,11 +6,13 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { EventArt } from "@/components/art/EventArt";
 import { openEvent } from "@/components/ui/EventDialog";
+import { Voices } from "@/components/ui/Voices";
 import type { ShatterScene } from "@/components/webgl/ShatterScene";
 import { events } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { scrollToY } from "@/lib/scroll";
 import { numberBox, shatter, weigh, type Box, type Fracture, type Shard } from "@/lib/voronoi";
+import { loadVoices, monaFamily } from "@/lib/voices";
 import { useWebgl } from "@/lib/webgl";
 import { board } from "@/lib/grid";
 import { EventCards } from "./EventCards";
@@ -58,7 +60,7 @@ export function Twelve() {
     });
     ro.observe(el);
     const css = getComputedStyle(document.documentElement);
-    Promise.all([document.fonts.load(`40px ${css.getPropertyValue("--font-anton")}`), document.fonts.load(`700 14px ${css.getPropertyValue("--font-dm")}`)]).finally(() => setFonts(true));
+    Promise.all([document.fonts.load(`40px ${css.getPropertyValue("--font-anton")}`), loadVoices(monaFamily())]).finally(() => setFonts(true));
     return () => ro.disconnect();
   }, []);
 
@@ -162,7 +164,7 @@ export function Twelve() {
   useEffect(() => {
     if (!ready || !fonts || !layout || !scene.current) return;
     const probe = document.createElement("span");
-    probe.className = "heading";
+    probe.className = "ecard__name";
     document.body.append(probe);
     const px = parseFloat(getComputedStyle(probe).fontSize);
     probe.remove();
@@ -203,7 +205,7 @@ export function Twelve() {
                   >
                   <span className="shard__in" style={at}>
                     {!animated && <EventArt index={i} weight={8} />}
-                    <span className="heading" style={s ? { fontSize: `min(var(--heading), ${(s.box.w / (e.name.length * 0.47)).toFixed(1)}px)` } : undefined}>{e.name}</span>
+                    <Voices text={e.name} className="ecard__name" />
                     {!animated && e.kind === "Workshop" && <span className="tag" style={{ fontSize: "min(0.75rem, 2.6vw)", paddingBlock: 0 }} aria-hidden>Workshop</span>}
                     <span className="sr-only">, {e.kind}: {e.tagline}</span>
                   </span>

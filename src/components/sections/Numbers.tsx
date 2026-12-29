@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { Title } from "@/components/ui/Title";
+import { Voices } from "@/components/ui/Voices";
 import { brief } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Swarm } from "./swarm";
@@ -79,9 +80,7 @@ export function Numbers() {
           <p className="copy">{brief.copy}</p>
         </div>
         {brief.stats.map((s) => (
-          <p key={s.label} className="numbers__beat heading">
-            <span className={reduced ? "display" : "sr-only"}>{s.value} </span>{s.label}
-          </p>
+          <p key={s.label} className="numbers__beat display"><Voices text={s.label} first="wide" /></p>
         ))}
       </div>
     </section>

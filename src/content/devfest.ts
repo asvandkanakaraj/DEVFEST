@@ -24,7 +24,7 @@ export const cta = registerUrl
 export const site = {
   title: "DevFest 2027",
   description:
-    "A two-day technical and creative festival by DEVS REC at Rajalakshmi Engineering College, 20 and 21 January 2027. 10 events, 2 workshops, 7 domains.",
+    "A two-day technical and creative festival by DEVS REC at Rajalakshmi Engineering College, 20 and 21 January 2027. 10 events and 2 workshops.",
   tagline: "Building ideas. Connecting minds. Creating impact.",
   dates: "20-21 January 2027",
   venue: "Rajalakshmi Engineering College",
@@ -44,10 +44,8 @@ export const brief = {
   narrow: ["A community", "turning ideas", "into activity."],
   copy: "Two days across AI, IoT, cybersecurity, digital forensics, web development, creative design and entrepreneurship.",
   stats: [
-    { value: "12", label: "Challenges" },
-    { value: "7", label: "Domains" },
-    { value: "20+", label: "Departments" },
-    { value: "600+", label: "Expected participants" },
+    { value: "12", label: "Twelve challenges" },
+    { value: "20+", label: "Twenty plus departments" },
   ],
 };
 
@@ -73,7 +71,7 @@ export const days = [
 
 export const faq = [
   { q: "When and where is it?", a: "20 and 21 January 2027, at Rajalakshmi Engineering College." },
-  { q: "What can I take part in?", a: "Ten events and two workshops, across seven domains from AI and IoT to creative design and entrepreneurship." },
+  { q: "What can I take part in?", a: "Ten events and two workshops, from AI and IoT to creative design and entrepreneurship." },
   { q: "Is it only for coders?", a: "No. There are branding, design and entrepreneurship challenges alongside the technical ones, and students from 20+ departments are expected." },
   { q: "Who runs DevFest?", a: "DEVS REC, one of the largest student-led technical communities at Rajalakshmi Engineering College." },
   { q: "How do I hear about updates?", a: "Follow @devsrec on Instagram. Event announcements and updates are posted there." },

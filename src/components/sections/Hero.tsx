@@ -9,7 +9,7 @@ import { useGSAP } from "@gsap/react";
 import type { CityField } from "@/components/webgl/CityField";
 import { Cta } from "@/components/ui/Cta";
 import Shuffle from "@/components/ui/Shuffle";
-import SplitText from "@/components/ui/SplitText";
+import { Voices } from "@/components/ui/Voices";
 import { site } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useWebgl } from "@/lib/webgl";
@@ -79,6 +79,7 @@ export function Hero() {
   useGSAP(
     () => {
       if (reduced) return;
+      gsap.from(".hero__tag [data-word]", { autoAlpha: 0, y: 22, duration: 0.8, ease: "expo.out", stagger: 0.07, delay: 0.55 });
       gsap.from("[data-in]", { autoAlpha: 0, y: 24, duration: 0.9, ease: "expo.out", stagger: 0.1, delay: 0.9 });
       ScrollTrigger.create({
         trigger: root.current,
@@ -111,9 +112,9 @@ export function Hero() {
           <Image src="/brand/devfest.webp" alt="DevFest 2027" width={1248} height={535} preload sizes="(min-width: 64rem) 58vw, 92vw" />
           {webgl && <Logo3D onReady={() => setSolid(true)} />}
         </h1>
-        <div className="hero__tag">
-          <SplitText text={site.tagline} tag="p" className="m-0" splitType="words, chars" delay={18} duration={0.6} from={{ opacity: 0, y: 18 }} to={{ opacity: 1, y: 0 }} trigger="load" textAlign="left" />
-        </div>
+        <p className="heading hero__tag">
+          <Voices text={site.tagline} first="wide" />
+        </p>
         <div className="hero__act" data-in><Cta /></div>
       </div>
     </section>

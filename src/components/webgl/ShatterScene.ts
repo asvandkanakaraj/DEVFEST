@@ -3,6 +3,7 @@ import { drawEventArt } from "@/components/art/event-art";
 import { digitField } from "@/lib/digit-sdf";
 import { board } from "@/lib/grid";
 import { noise1, type Box, type Fracture, type Pt, type Shard } from "@/lib/voronoi";
+import { canvasFont, nameVoice } from "@/lib/voices";
 import { MAX_PTS, backFrag, backVert, shardFrag, shardVert } from "./shatter-shaders";
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -157,22 +158,22 @@ export class ShatterScene {
     c.height = Math.round(H * dpr);
     const x = c.getContext("2d")!;
     const css = getComputedStyle(document.documentElement);
-    const pink = css.getPropertyValue("--pink"), ink = css.getPropertyValue("--ink"), body = css.getPropertyValue("--font-dm");
+    const pink = css.getPropertyValue("--pink"), ink = css.getPropertyValue("--ink"), body = css.getPropertyValue("--font-mona");
     x.setTransform(dpr, 0, 0, dpr, c.width / 2, c.height / 2);
     shards.forEach((s, i) => {
       drawEventArt(x, i, s.art.x, s.art.y, s.art.w, s.art.h, W < 700 ? 1.3 : 1.7);
-      const { lines, size } = fitName(x, labels[i].name.toUpperCase(), s.box.w, s.box.h * 0.32, font, headingPx);
-      x.font = `${size}px ${font}`;
-      x.textAlign = "center";
+      const { lines, size } = fitName(x, labels[i].name.toUpperCase(), s.box.w, s.box.h * 0.32, body, headingPx);
       x.textBaseline = "alphabetic";
       x.fillStyle = "#fff";
       // whatever is drawn stays inside the view, also when a piece is narrower than its words
       const keep = (w: number) => Math.max(-W / 2 + 8 + w / 2, Math.min(W / 2 - 8 - w / 2, s.box.x + s.box.w / 2));
-      const cx = keep(Math.max(...lines.map((l) => x.measureText(l).width)));
+      const widths = lines.map((l) => setLine(x, l, size, body));
+      const cx = keep(Math.max(...widths));
       // room for the tag at the lower edge of the view
       const tagged = labels[i].workshop ? (W < 700 ? 17 : 24) : 0;
       const top = Math.min(s.box.y + s.box.h * 0.72, H / 2 - 8 - tagged - size * lines.length * 1.12);
-      lines.forEach((t, k) => x.fillText(t, cx, top + size * (0.9 + k * 1.12)));
+      lines.forEach((l, k) => setLine(x, l, size, body, cx - widths[k] / 2, top + size * (0.9 + k * 1.12)));
+      x.textAlign = "center";
       if (labels[i].workshop) {
         const fs = W < 700 ? 10 : 14;
         x.font = `700 ${fs}px ${body}`;
@@ -289,16 +290,30 @@ export class ShatterScene {
   }
 }
 
-/** One or two lines, at the heading size or as large as the box allows. */
-function fitName(x: CanvasRenderingContext2D, name: string, w: number, h: number, font: string, max: number) {
-  const words = name.split(" ");
-  const options = [[name], ...words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")])];
+type Word = { text: string; i: number };
+
+/** Sets one line in the two voices and returns its width. Without a place it only measures. */
+function setLine(c: CanvasRenderingContext2D, line: Word[], size: number, family: string, x?: number, y = 0) {
+  let at = 0;
+  c.textAlign = "left";
+  line.forEach((w, k) => {
+    if (k) at += size * 0.24;
+    c.font = canvasFont(nameVoice(w.i), size, family);
+    if (x !== undefined) c.fillText(w.text, x + at, y);
+    at += c.measureText(w.text).width;
+  });
+  return at;
+}
+
+/** One or two lines, at the given size or as large as the box allows. */
+function fitName(c: CanvasRenderingContext2D, name: string, w: number, h: number, family: string, max: number) {
+  const words = name.split(" ").map((text, i) => ({ text, i }));
+  const options = [[words], ...words.slice(1).map((_, i) => [words.slice(0, i + 1), words.slice(i + 1)])];
   let best = { lines: options[0], size: 0 };
-  x.font = `100px ${font}`;
   options.forEach((lines) => {
-    const wide = Math.max(...lines.map((l) => x.measureText(l).width)) / 100;
+    const wide = Math.max(...lines.map((l) => setLine(c, l, 100, family))) / 100;
     const size = Math.min(max, w / wide, h / (lines.length * 1.12));
     if (size > best.size + 0.5) best = { lines, size };
   });
-  return { ...best, size: Math.max(10, best.size) };
+  return { ...best, size: Math.max(9.5, best.size) };
 }
