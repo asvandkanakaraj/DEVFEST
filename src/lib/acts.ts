@@ -8,6 +8,8 @@ const NUDGE = 0.06;
 
 /** A gap this long between two turns of the wheel (ms) makes the second a new scroll. */
 const PAUSE = 260;
+/** Scrolling this far (px) against a move turns it round; less is only a trembling hand. */
+const TURN = 10;
 
 /** A hand that scrolls at this speed (px a second) gets the normal pace. */
 const NORMAL = 800;
@@ -18,6 +20,9 @@ function paceOf(v: number) {
   return 1 + 1.6 * Math.min(1, (v - 1700) / 4300);
 }
 
+/** Keys that scroll, and which way. */
+const KEYS: Record<string, number> = { ArrowDown: 1, PageDown: 1, End: 1, ArrowUp: -1, PageUp: -1, Home: -1 };
+
 /** A resting place of an act: where its playhead stands, and the seconds the move there takes. */
 export type Stop = { u: number; sec: number };
 export type Act = { el: HTMLElement; stops: Stop[]; seek: (u: number) => void };
@@ -27,7 +32,8 @@ type Place = { act: Live; k: number; y: number };
 /**
  * Scrolling here only says "next" or "back". A small scroll starts the move to the next stop; the page
  * glides along and further scrolling waits until it is done, but it does set the pace: a hurried hand
- * plays the move faster, a slow one slower, anything in between at its normal speed. On touch screens
+ * plays the move faster, a slow one slower, anything in between at its normal speed. Scrolling the
+ * other way does not wait: the move stops where it is and plays back to where it came from. On touch screens
  * the page keeps its native scroll, and the moves follow.
  */
 class Acts {
@@ -43,6 +49,14 @@ class Acts {
   /** At the last stop: the scroll that led here has to end before a new one may leave. */
   private hold = false;
   private wheel = 0;
+  /** The stop the current move left, and which way it runs: 1 down, -1 up. */
+  private from = 0;
+  private dir = 0;
+  /** Scrolling against the move so far, in px. */
+  private against = 0;
+  /** Touch: which way the page runs, and where it last changed its mind. */
+  private way = 0;
+  private pivot = 0;
 
   add(act: Act) {
     let t = 0;
@@ -62,28 +76,47 @@ class Acts {
   listen() {
     const lenis = scroller.lenis;
     if (!lenis) return () => {};
-    const touch = () => (this.touch = true), wheel = () => (this.touch = false);
+    const wheel = () => (this.touch = false);
+    let finger = 0;
+    const touch = (e: TouchEvent) => {
+      this.touch = true;
+      finger = e.touches[0].clientY;
+    };
+    // only while the page is held at the last stop; elsewhere the page itself tells
+    const drag = (e: TouchEvent) => {
+      if (this.touch && this.busy && this.dir > 0 && e.touches[0].clientY - finger > 24) this.release();
+    };
+    const key = (e: KeyboardEvent) => {
+      const on = e.target as Element, way = e.key === " " ? (e.shiftKey ? -1 : 1) : KEYS[e.key];
+      if (!way || !this.busy || way !== -this.dir || on.closest("dialog") || (e.key === " " && on.closest("a, button, summary"))) return;
+      e.preventDefault();
+      this.turn();
+    };
     const size = () => {
       const p = this.places()[this.at];
       if (p && !this.free && !this.touch) lenis.scrollTo(p.y, { immediate: true, force: true });
     };
     window.addEventListener("touchstart", touch, { passive: true });
+    window.addEventListener("touchmove", drag, { passive: true });
+    window.addEventListener("keydown", key);
     window.addEventListener("wheel", wheel, { passive: true });
     window.addEventListener("resize", size);
     const off = lenis.on("scroll", () => this.scrolled());
     return () => {
       off();
-      this.move?.kill();
+      this.drop();
       document.documentElement.style.overflow = "";
       window.removeEventListener("touchstart", touch);
+      window.removeEventListener("touchmove", drag);
+      window.removeEventListener("keydown", key);
       window.removeEventListener("wheel", wheel);
       window.removeEventListener("resize", size);
     };
   }
 
-  /** A move is playing. */
+  /** A move is playing, counted from the moment it is made: its first frame comes a little later. */
   private get busy() {
-    return !!this.move?.isActive();
+    return !!this.move && this.move.progress() < 1;
   }
 
   /**
@@ -94,9 +127,39 @@ class Acts {
     const pause = when - this.wheel;
     this.wheel = when;
     this.feel(Math.abs(delta), pause);
-    if (this.busy) return true;
-    if (pause > PAUSE) this.hold = false;
+    const other = Math.sign(delta) === -this.dir;
+    this.against = other ? this.against + Math.abs(delta) : 0;
+    if (this.busy) return this.against < TURN || this.turn();
+    if (pause > PAUSE || other) this.hold = false;
     return this.hold;
+  }
+
+  private drop() {
+    this.move?.kill();
+    this.move = undefined;
+  }
+
+  /** Stops the move where it is and plays it back. False if the page is free to scroll on instead. */
+  private turn() {
+    this.against = 0;
+    if (this.from !== this.at) {
+      this.go(this.from);
+      return true;
+    }
+    // it was only settling on the last stop from the free part below
+    this.drop();
+    this.hold = false;
+    this.free = window.scrollY > (this.places().at(-1)?.y ?? 0) + 2;
+    return false;
+  }
+
+  /** Touch: lets go of the page held at the last stop and takes it back. */
+  private release() {
+    this.drop();
+    document.documentElement.style.overflow = "";
+    this.go(this.from);
+    this.way = -1;
+    window.scrollTo({ top: this.places()[this.at].y, behavior: "smooth" });
   }
 
   /** Takes in one bit of scrolling: `px` in `ms`. Quick to notice haste, slower to calm down again. */
@@ -145,6 +208,11 @@ class Acts {
       // swipes run about twice as fast as a wheel
       const t = performance.now();
       this.feel(Math.abs(y - this.seen.y) / 2, t - this.seen.t);
+      const way = Math.sign(y - this.seen.y);
+      if (way && way !== this.way) {
+        this.way = way;
+        this.pivot = this.seen.y;
+      }
       this.seen = { y, t };
     }
     if (lenis.userData.glide) {
@@ -169,8 +237,10 @@ class Acts {
     const here = ps[this.at], d = y - here.y;
     const next = ps[this.at + 1], prev = ps[this.at - 1];
     if (this.touch) {
-      if (next && d > (next.y - here.y) * 0.6) this.go(this.nearest(y), y);
-      else if (prev && -d > (here.y - prev.y) * 0.6) this.go(this.nearest(y));
+      const playing = this.acts.some((a) => a.tween?.isActive());
+      if (playing && this.from !== this.at && this.way === -this.dir && Math.abs(y - this.pivot) > vh * NUDGE) this.go(this.from);
+      else if (next && this.way > 0 && d > (next.y - here.y) * 0.6) this.go(this.nearest(y), y);
+      else if (prev && this.way < 0 && -d > (here.y - prev.y) * 0.6) this.go(this.nearest(y));
       return;
     }
     if (Math.abs(d) > vh * 1.3) this.go(this.nearest(y));
@@ -180,7 +250,10 @@ class Acts {
 
   private go(i: number, from = 0) {
     const ps = this.places(), p = ps[i], end = i === ps.length - 1;
+    this.dir = Math.sign(i - this.at) || -1;
+    this.from = this.at;
     this.at = i;
+    this.against = 0;
     const sec = this.show(i);
     if (this.touch) {
       if (end && from) this.catch(p.y, sec);
