@@ -5,7 +5,7 @@ import { noise1, type Box } from "@/lib/voronoi";
 /** What the timeline tells the glass behind it. */
 export type Handover = { crack: number };
 
-/** Length of the timeline, in screens of scroll. */
+/** Length of the timeline. The stage decides how long each part of it takes. */
 export const TIMELINE = 5.8;
 /** When 21 starts to turn into 12. */
 const SWAP = 5.05;

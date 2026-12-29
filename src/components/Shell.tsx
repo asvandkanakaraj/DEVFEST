@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react";
 import Lenis from "lenis";
 import TargetCursor from "@/components/ui/TargetCursor";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { acts, glide } from "@/lib/acts";
 import { scroller } from "@/lib/scroll";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -18,13 +19,22 @@ export function Shell() {
 
   useEffect(() => {
     if (reduced) return;
-    const lenis = new Lenis({ anchors: { duration: 1.6 }, lerp: 0.11 });
+    const lenis = new Lenis({
+      anchors: glide, lerp: 0.11,
+      virtualScroll: ({ event }) => {
+        if (!acts.busy || event.type.includes("touch") || event.ctrlKey) return true;
+        if (event.cancelable) event.preventDefault();
+        return false;
+      },
+    });
     scroller.lenis = lenis;
+    const quiet = acts.listen();
     lenis.on("scroll", ScrollTrigger.update);
     const tick = (t: number) => lenis.raf(t * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
     return () => {
+      quiet();
       gsap.ticker.remove(tick);
       lenis.destroy();
       scroller.lenis = null;

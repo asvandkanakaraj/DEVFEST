@@ -72,12 +72,18 @@ export function palms(spots: [x: number, z: number, height: number][]) {
 export const palmVert = /* glsl */ `
 attribute float aSway;
 uniform float uTime, uMirror;
+uniform vec4 uBlast;
 varying vec3 vN;
 void main() {
   vec3 w = position;
   float gust = sin(uTime * 1.1 + w.x * .22) + .5 * sin(uTime * 2.3 + w.x * .9 + w.z);
   w.x += gust * .13 * aSway;
   w.y += sin(uTime * 2.7 + w.x * 2.1 + w.z * 1.7) * .05 * aSway * aSway;
+  if (uBlast.w > 0.) {
+    vec3 away = position - uBlast.xyz;
+    float t = max(uBlast.w - length(away) / 62., 0.);
+    w += normalize(away + vec3(0., 3., 0.)) * t * (4. + 22. * aSway) + vec3(0., -8. * t * t, 0.);
+  }
   if (uMirror > .5) w.y = 2. * ${SEA.toFixed(2)} - w.y;
   vN = normal;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EventArt } from "@/components/art/EventArt";
-import { Voices } from "@/components/ui/Voices";
 import { events } from "@/content/devfest";
 import { scroller } from "@/lib/scroll";
 
@@ -31,7 +30,7 @@ export function EventDialog() {
         <EventArt index={i} className="dialog__art" />
         <div>
           <p className="dialog__kind">{e.kind}</p>
-          <h3 id="event-title" className="display"><Voices text={e.name} /></h3>
+          <h3 id="event-title" className="display">{e.name}</h3>
         </div>
         <p className="heading">{e.tagline}</p>
         {e.details && <p className="copy">{e.details}</p>}

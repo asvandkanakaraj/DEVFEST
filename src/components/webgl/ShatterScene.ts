@@ -3,7 +3,7 @@ import { drawEventArt } from "@/components/art/event-art";
 import { digitField } from "@/lib/digit-sdf";
 import { board } from "@/lib/grid";
 import { noise1, type Box, type Fracture, type Pt, type Shard } from "@/lib/voronoi";
-import { canvasFont, nameVoice } from "@/lib/voices";
+import { canvasFont } from "@/lib/type";
 import { MAX_PTS, backFrag, backVert, shardFrag, shardVert } from "./shatter-shaders";
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -25,8 +25,10 @@ export class ShatterScene {
   /** The number leaves upwards, 0 to 1; then the pieces trade places and settle as cards, 0 to 1. */
   rise = 0;
   sort = 0;
-  /** When the real cards have fully taken over (a time; 0: not yet). */
-  doneAt = 0;
+  /** The page's own words lie on the panes now. */
+  cards = false;
+  /** Told how pane `i` is turned, as CSS, so the words on it can turn too. */
+  onPane: ((i: number, css: string) => void) | null = null;
   hover = -1;
   pointer = { x: 9999, y: 9999 };
   private renderer: THREE.WebGLRenderer;
@@ -38,7 +40,7 @@ export class ShatterScene {
   private pieces: { c: Pt; b: Pt; to: Pt; k: number }[] = [];
   private numH = 0;
   private meshes: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
-  private state: { hover: number; tx: number; ty: number }[] = [];
+  private state: { hover: number; tx: number; ty: number; words: number }[] = [];
   private raf = 0;
   private last = 0;
 
@@ -67,6 +69,7 @@ export class ShatterScene {
       uReach: { value: 1 },
       uNumber: { value: 0 },
       uNumY: { value: 0 },
+      uAmb: { value: 0 },
       uHub: { value: new THREE.Vector2() },
     };
   }
@@ -94,7 +97,7 @@ export class ShatterScene {
     this.shared.uDHalf.value.set(...f.half);
 
     this.shared.uArt.value?.dispose();
-    this.shared.uArt.value = this.drawArt(W, H, dpr, shards, labels, font, headingPx);
+    this.shared.uArt.value = this.drawArt(W, H, dpr, shards, labels, headingPx);
 
     this.scene.clear();
     this.meshes.forEach((m) => m.material.dispose());
@@ -103,7 +106,7 @@ export class ShatterScene {
     this.scene.add(back);
     const pieces: { poly: Shard["poly"]; c: Shard["c"]; by: number }[] = [...shards.map((s, i) => ({ ...s, by: i })), ...splinters];
     this.through = pieces.map((s, i) => ORDER.indexOf(s.by) + (i < shards.length ? 0 : noise1(i, 9) * 1.5));
-    this.state = pieces.map((_, i) => this.state[i] ?? { hover: 0, tx: 0, ty: 0 });
+    this.state = pieces.map((_, i) => this.state[i] ?? { hover: 0, tx: 0, ty: 0, words: 1 });
     this.pieces = pieces.map((s, i) => {
       const box = shards[i]?.box, card = cards[i];
       if (!box) return { c: s.c, b: s.c, to: s.c, k: 1 };
@@ -133,6 +136,7 @@ export class ShatterScene {
             uPos: { value: new THREE.Vector2(...s.c) },
             uCard: { value: new THREE.Vector2(hw, hh) },
             uMorph: { value: 0 },
+            uWords: { value: 1 },
             uScale: { value: 1 },
             uSpin: { value: 0 },
             uFade: { value: 1 },
@@ -152,7 +156,7 @@ export class ShatterScene {
   }
 
   /** Every drawing and name at its resting place on one view-sized texture. It turns pink on hover. */
-  private drawArt(W: number, H: number, dpr: number, shards: Shard[], labels: SceneLabel[], font: string, headingPx: number) {
+  private drawArt(W: number, H: number, dpr: number, shards: Shard[], labels: SceneLabel[], headingPx: number) {
     const c = document.createElement("canvas");
     c.width = Math.round(W * dpr);
     c.height = Math.round(H * dpr);
@@ -162,18 +166,18 @@ export class ShatterScene {
     x.setTransform(dpr, 0, 0, dpr, c.width / 2, c.height / 2);
     shards.forEach((s, i) => {
       drawEventArt(x, i, s.art.x, s.art.y, s.art.w, s.art.h, W < 700 ? 1.3 : 1.7);
-      const { lines, size } = fitName(x, labels[i].name.toUpperCase(), s.box.w, s.box.h * 0.32, body, headingPx);
+      const { lines, size } = fitName(x, labels[i].name, s.box.w, s.box.h * 0.32, body, headingPx);
       x.textBaseline = "alphabetic";
       x.fillStyle = "#fff";
       // whatever is drawn stays inside the view, also when a piece is narrower than its words
       const keep = (w: number) => Math.max(-W / 2 + 8 + w / 2, Math.min(W / 2 - 8 - w / 2, s.box.x + s.box.w / 2));
-      const widths = lines.map((l) => setLine(x, l, size, body));
-      const cx = keep(Math.max(...widths));
+      x.font = canvasFont(size, body);
+      x.textAlign = "center";
+      const cx = keep(Math.max(...lines.map((l) => x.measureText(l).width)));
       // room for the tag at the lower edge of the view
       const tagged = labels[i].workshop ? (W < 700 ? 17 : 24) : 0;
       const top = Math.min(s.box.y + s.box.h * 0.72, H / 2 - 8 - tagged - size * lines.length * 1.12);
-      lines.forEach((l, k) => setLine(x, l, size, body, cx - widths[k] / 2, top + size * (0.9 + k * 1.12)));
-      x.textAlign = "center";
+      lines.forEach((l, k) => x.fillText(l, cx, top + size * (0.9 + k * 1.08)));
       if (labels[i].workshop) {
         const fs = W < 700 ? 10 : 14;
         x.font = `700 ${fs}px ${body}`;
@@ -210,7 +214,7 @@ export class ShatterScene {
     const ptr = u.uPtr.value as THREE.Vector2;
     if (ptr.x > 5000 || this.pointer.x > 5000) ptr.set(this.pointer.x, this.pointer.y);
     else ptr.lerp(this.pointer as THREE.Vector2, e);
-    const done = this.doneAt > 0 && performance.now() > this.doneAt;
+    u.uAmb.value = smooth(clamp(this.sort * 1.6));
     this.meshes.forEach((m, i) => {
       const a = m.material.uniforms;
       const s = this.state[i];
@@ -219,8 +223,11 @@ export class ShatterScene {
       const hump = Math.sin(Math.PI * through);
       s.hover += ((this.hover === i ? 1 : 0) - s.hover) * e;
       const c = a.uC.value as THREE.Vector2;
-      const hx = this.hover === i ? clamp((this.pointer.x - c.x) / 300, -1, 1) * 0.16 : 0;
-      const hy = this.hover === i ? clamp((this.pointer.y - c.y) / 300, -1, 1) * 0.16 : 0;
+      const at = this.cards ? (a.uPos.value as THREE.Vector2) : c, lean = this.cards ? 0.2 : 0.16;
+      const hx = this.hover === i ? clamp((this.pointer.x - at.x) / 300, -1, 1) * lean : 0;
+      const hy = this.hover === i ? clamp((this.pointer.y - at.y) / 300, -1, 1) * lean : 0;
+      s.words += ((this.cards ? 0 : 1) - s.words) * (this.cards ? e * 0.7 : e * 3);
+      a.uWords.value = s.words < 0.01 ? 0 : s.words;
       s.tx += (hx - s.tx) * e;
       s.ty += (hy - s.ty) * e;
       const r1 = noise1(i, 3) - 0.5, r2 = noise1(i, 4) - 0.5;
@@ -235,7 +242,7 @@ export class ShatterScene {
         r1 * (wild * open + 0.7 * kick + 0.25 * hump) * flat + (event ? Math.sin(Math.PI * go) * r2 * 1.6 : 0) + s.tx + Math.sin(t * 0.7 + i) * idle,
         r2 * (wild * open + 0.7 * kick + 0.25 * hump) * flat + s.ty + Math.cos(t * 0.6 + i * 2) * idle,
       );
-      a.uLift.value = -kick * 130 + hump * 110 + (through * 14 + s.hover * 34) * flat + (event ? Math.sin(Math.PI * go) * 120 * (noise1(i, 64) - 0.3) : 0);
+      a.uLift.value = -kick * 130 + hump * 110 + (through * 14 + s.hover * 34) * flat + (event ? Math.sin(Math.PI * go) * 120 * (noise1(i, 64) - 0.3) + go * s.hover * 46 : 0);
       const len = c.length() || 1;
       const out = kick * 26 - hump * 12, q = this.pieces[i];
       const loose = this.rise * (1 - go) * Math.min(1, W / 1200);
@@ -257,7 +264,11 @@ export class ShatterScene {
         a.uFade.value = go < 1 ? 1 : 0;
       }
       a.uPos.value.set(x, y);
-      m.visible = !done && a.uFade.value > 0;
+      m.visible = a.uFade.value > 0;
+      if (event && this.cards) {
+        const v = a.uTilt.value as THREE.Vector2;
+        this.onPane?.(i, `perspective(1400px) translateZ(${a.uLift.value.toFixed(1)}px) rotateX(${v.y.toFixed(4)}rad) rotateY(${v.x.toFixed(4)}rad)`);
+      }
       a.uP.value = through;
       a.uHover.value = s.hover;
     });
@@ -290,29 +301,15 @@ export class ShatterScene {
   }
 }
 
-type Word = { text: string; i: number };
-
-/** Sets one line in the two voices and returns its width. Without a place it only measures. */
-function setLine(c: CanvasRenderingContext2D, line: Word[], size: number, family: string, x?: number, y = 0) {
-  let at = 0;
-  c.textAlign = "left";
-  line.forEach((w, k) => {
-    if (k) at += size * 0.24;
-    c.font = canvasFont(nameVoice(w.i), size, family);
-    if (x !== undefined) c.fillText(w.text, x + at, y);
-    at += c.measureText(w.text).width;
-  });
-  return at;
-}
-
 /** One or two lines, at the given size or as large as the box allows. */
 function fitName(c: CanvasRenderingContext2D, name: string, w: number, h: number, family: string, max: number) {
-  const words = name.split(" ").map((text, i) => ({ text, i }));
-  const options = [[words], ...words.slice(1).map((_, i) => [words.slice(0, i + 1), words.slice(i + 1)])];
+  const words = name.split(" ");
+  const options = [[name], ...words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")])];
   let best = { lines: options[0], size: 0 };
+  c.font = canvasFont(100, family);
   options.forEach((lines) => {
-    const wide = Math.max(...lines.map((l) => setLine(c, l, 100, family))) / 100;
-    const size = Math.min(max, w / wide, h / (lines.length * 1.12));
+    const wide = Math.max(...lines.map((l) => c.measureText(l).width)) / 100;
+    const size = Math.min(max, w / wide, h / (lines.length * 1.08));
     if (size > best.size + 0.5) best = { lines, size };
   });
   return { ...best, size: Math.max(9.5, best.size) };

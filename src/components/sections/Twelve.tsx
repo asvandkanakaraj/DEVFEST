@@ -2,35 +2,42 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { EventArt } from "@/components/art/EventArt";
 import { openEvent } from "@/components/ui/EventDialog";
-import { Voices } from "@/components/ui/Voices";
 import type { ShatterScene } from "@/components/webgl/ShatterScene";
 import { events } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { scrollToY } from "@/lib/scroll";
+import { STEP, acts, type Stop } from "@/lib/acts";
 import { numberBox, shatter, weigh, type Box, type Fracture, type Shard } from "@/lib/voronoi";
-import { loadVoices, monaFamily } from "@/lib/voices";
+import { loadType, monaFamily } from "@/lib/type";
 import { useWebgl } from "@/lib/webgl";
 import { board } from "@/lib/grid";
 import { EventCards } from "./EventCards";
 import { TimelineLayer, TimelineStill } from "./Timeline";
 import { TIMELINE, buildTimeline, type Handover } from "./timeline-motion";
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+gsap.registerPlugin(useGSAP);
 
 type Layout = { W: number; H: number; num: Box; glass: Fracture };
 
-/** Screens of scroll after the timeline: the glass comes through; it rearranges; the cards stand. */
+/** Lengths after the timeline, in its units: the glass comes through; it rearranges; the cards stand. */
 const GLASS = 3.8, SORT = 2.3, CARDS = 0.9;
 const TOTAL = TIMELINE + GLASS + SORT + CARDS;
+/** Where the stage rests, and the seconds each move there takes. */
+const STOPS: Stop[] = [
+  { u: 2.38, sec: 3.2 }, // the calendar, with the cursor on the 20th
+  { u: 3.55, sec: 1.7 }, // 20 January
+  { u: 4.62, sec: 1.4 }, // 21 January
+  { u: TIMELINE, sec: 1.4 }, // 21 has become 12
+  { u: TIMELINE + GLASS * 0.92, sec: 3 }, // the glass is through
+  { u: TOTAL - 0.4, sec: 2.8 }, // the cards stand
+];
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const WEIGHTS = weigh(events);
 
 /**
- * One pinned stage. First the timeline plays on it; its last hit cracks the screen, 21 turns into
+ * One still stage. First the timeline plays on it; its last hit cracks the screen, 21 turns into
  * 12, and the same cracks open into the twelve events. The number then leaves upwards, and the
  * pieces wander off, square up and settle as the twelve event cards.
  */
@@ -40,7 +47,8 @@ export function Twelve() {
   const scene = useRef<ShatterScene | null>(null);
   const film = useRef<gsap.core.Timeline | null>(null);
   const handover = useRef<Handover>({ crack: 0 });
-  const trigger = useRef<ScrollTrigger | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const head = useRef(0);
   const reduced = useReducedMotion();
   const webgl = useWebgl();
   const [failed, setFailed] = useState(false);
@@ -60,14 +68,14 @@ export function Twelve() {
     });
     ro.observe(el);
     const css = getComputedStyle(document.documentElement);
-    Promise.all([document.fonts.load(`40px ${css.getPropertyValue("--font-anton")}`), loadVoices(monaFamily())]).finally(() => setFonts(true));
+    Promise.all([document.fonts.load(`40px ${css.getPropertyValue("--font-anton")}`), loadType(monaFamily())]).finally(() => setFonts(true));
     return () => ro.disconnect();
   }, []);
 
   const sync = () => {
     const el = root.current;
     if (!el) return;
-    const u = (trigger.current?.progress ?? 0) * TOTAL;
+    const u = head.current;
     const glass = Math.min(1, Math.max(0, (u - TIMELINE) / GLASS));
     film.current?.time(Math.min(u, TIMELINE));
     const late = u - TIMELINE - GLASS;
@@ -83,24 +91,19 @@ export function Twelve() {
     s.number = phase !== "timeline";
     s.rise = clamp(late / 0.95);
     s.sort = clamp((late - 0.45) / (SORT - 0.55));
-    // the cards fade in one by one over the glass, which goes once they all stand
-    s.doneAt = phase === "cards" ? s.doneAt || performance.now() + 1100 : 0;
+    s.cards = phase === "cards";
   };
 
-  useGSAP(
-    () => {
-      const el = root.current;
-      if (!el || !animated) return;
-      trigger.current = ScrollTrigger.create({
-        trigger: el, start: "top top", end: () => `+=${window.innerHeight * TOTAL}`,
-        pin: true, scrub: true, onUpdate: sync, onRefresh: sync,
-      });
-      return () => {
-        trigger.current = null;
-      };
-    },
-    { scope: root, dependencies: [animated], revertOnUpdate: true },
-  );
+  useEffect(() => {
+    if (!animated || !wrap.current) return;
+    return acts.add({
+      el: wrap.current, stops: STOPS,
+      seek: (u) => {
+        head.current = u;
+        sync();
+      },
+    });
+  }, [animated]);
 
   // the timeline is measured in pixels, so it is rebuilt for every view size
   const W = layout?.W, H = layout?.H;
@@ -142,6 +145,11 @@ export function Twelve() {
       .then((m) => {
         if (gone) return;
         const s = new m.ShatterScene(cv);
+        // the words lie on the glass, so they move with it
+        s.onPane = (i, css) => {
+          const li = el.querySelectorAll<HTMLElement>(".twelve__cards .ecard")[i];
+          if (li) li.style.transform = css;
+        };
         scene.current = s;
         sync();
         io = new IntersectionObserver(([e]) => (e.isIntersecting ? s.start() : s.stop()));
@@ -180,17 +188,14 @@ export function Twelve() {
   };
   // reached with the keyboard: play the stage to its end, where the cards stand
   const toCards = () => {
-    const t = trigger.current;
-    if (t && t.progress < 0.93) scrollToY(t.start + (t.end - t.start) * 0.97);
+    if (wrap.current && root.current?.dataset.phase !== "cards") acts.jump(wrap.current, STOPS.length - 1);
   };
   const g = layout && board(layout.W, layout.H);
 
   return (
-    <div id="timeline" className="stagewrap">
-      {animated && <span id="events" className="stagewrap__cards" style={{ top: `${(TOTAL - CARDS * 0.45) * 100}svh` }} />}
+    <div ref={wrap} id="timeline" className="stagewrap" style={animated ? { height: `${100 + (STOPS.length - 1) * STEP * 100}svh` } : undefined}>
+      {animated && <span id="events" className="stagewrap__cards" style={{ top: `${(STOPS.length - 1) * STEP * 100}svh` }} />}
       {!animated && <TimelineStill />}
-      {/* GSAP wraps the pinned section in a spacer; its own parent keeps React's siblings out of that */}
-      <div>
       <section ref={root} className="twelve ink" data-mode={animated ? "gl" : "static"} data-ready={ready} data-live="false" data-phase="timeline" aria-label="Twelve challenges">
         {animated && <canvas ref={canvas} className="twelve__gl" aria-hidden />}
         <ul className="twelve__shards" aria-hidden={animated || undefined}>
@@ -205,7 +210,7 @@ export function Twelve() {
                   >
                   <span className="shard__in" style={at}>
                     {!animated && <EventArt index={i} weight={8} />}
-                    <Voices text={e.name} className="ecard__name" />
+                    <span className="ecard__name">{e.name}</span>
                     {!animated && e.kind === "Workshop" && <span className="tag" style={{ fontSize: "min(0.75rem, 2.6vw)", paddingBlock: 0 }} aria-hidden>Workshop</span>}
                     <span className="sr-only">, {e.kind}: {e.tagline}</span>
                   </span>
@@ -219,11 +224,10 @@ export function Twelve() {
         {animated && g && (
           <div className="twelve__cards">
             <h2 className="sr-only">Events</h2>
-            <EventCards onFocus={toCards} style={{ padding: `${g.padY}px ${g.padX}px`, gap: g.gap, gridTemplateColumns: `repeat(${g.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${g.rows}, minmax(0, 1fr))` }} />
+            <EventCards onFocus={toCards} onHover={hover} style={{ padding: `${g.padY}px ${g.padX}px`, gap: g.gap, gridTemplateColumns: `repeat(${g.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${g.rows}, minmax(0, 1fr))` }} />
           </div>
         )}
       </section>
-      </div>
       {!animated && (
         <section id="events" className="ink ecards--still" aria-label="Events">
           <EventCards />

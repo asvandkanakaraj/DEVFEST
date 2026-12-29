@@ -44,8 +44,8 @@ export const brief = {
   narrow: ["A community", "turning ideas", "into activity."],
   copy: "Two days across AI, IoT, cybersecurity, digital forensics, web development, creative design and entrepreneurship.",
   stats: [
-    { value: "12", label: "Twelve challenges" },
-    { value: "20+", label: "Twenty plus departments" },
+    { value: "12", label: "Challenges" },
+    { value: "20+", label: "Departments" },
   ],
 };
 

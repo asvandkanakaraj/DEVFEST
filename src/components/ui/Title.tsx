@@ -8,11 +8,10 @@ import { useGSAP } from "@gsap/react";
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 /**
- * Section title. Words take turns between light and wide, and heavy and narrow with the letters
- * touching. Every line fills the width exactly, and all capitals keep tops and bottoms level, as if
- * written between two ruled lines. `lines` is the setting for wide screens, `narrow` for phones.
+ * Section title: one heavy face, every line as wide as its column. `lines` is the setting for wide
+ * screens, `narrow` for phones. `manual`: the letters are brought in by the section itself.
  */
-export function Title({ lines, narrow = lines, className = "" }: { lines: string[]; narrow?: string[]; className?: string }) {
+export function Title({ lines, narrow = lines, className = "", manual = false }: { lines: string[]; narrow?: string[]; className?: string; manual?: boolean }) {
   const root = useRef<HTMLHeadingElement>(null);
   useGSAP(
     () => {
@@ -27,7 +26,7 @@ export function Title({ lines, narrow = lines, className = "" }: { lines: string
       const ro = new ResizeObserver(fit);
       ro.observe(el);
       document.fonts.ready.then(fit);
-      gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+      if (!manual) gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
         gsap.from(el.querySelectorAll("[data-c]"), {
           yPercent: 115, duration: 0.9, ease: "expo.out", stagger: { each: 0.022, from: "start" },
           scrollTrigger: { trigger: el, start: "top 84%", toggleActions: "play none none reset" },
@@ -35,17 +34,15 @@ export function Title({ lines, narrow = lines, className = "" }: { lines: string
       });
       return () => ro.disconnect();
     },
-    { scope: root },
+    { scope: root, dependencies: [manual] },
   );
-  const set = (ls: string[], kind: string) => {
-    let n = 0;
-    return (
+  const set = (ls: string[], kind: string) => (
       <span className={`title__set title__set--${kind}`} aria-hidden>
         {ls.map((l) => (
           <span key={l} className="title__line">
             <span>
               {l.split(" ").map((w, i) => (
-                <span key={i} className={`title__w title__w--${n++ % 2 ? "tight" : "wide"}`}>
+                <span key={i} className="title__w">
                   {[...w].map((c, k) => <span key={k} data-c>{c}</span>)}
                 </span>
               ))}
@@ -53,8 +50,7 @@ export function Title({ lines, narrow = lines, className = "" }: { lines: string
           </span>
         ))}
       </span>
-    );
-  };
+  );
   return (
     <h2 ref={root} className={`title ${className}`}>
       <span className="sr-only">{lines.join(" ")}</span>

@@ -52,9 +52,14 @@ function join(parts: THREE.BufferGeometry[]) {
 
 export const bridgeVert = /* glsl */ `
 uniform float uMirror;
+uniform vec4 uBlast;
 varying vec3 vN;
 void main() {
   vec3 w = position;
+  /* the wave breaks it into lengths, which drop one after another */
+  float part = floor(position.x / 3.), h = fract(sin(part * 91.3) * 4745.5);
+  float t = max(uBlast.w - length(vec3(part * 3., 5., -26.) - uBlast.xyz) / 62. - h * .15, 0.);
+  w += vec3((h - .5) * 14. * t, 9. * t * h - 15. * t * t, -10. * t * h);
   if (uMirror > .5) w.y = 2. * ${SEA.toFixed(2)} - w.y;
   vN = normal;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
@@ -85,6 +90,7 @@ uniform vec3 uCream, uPink, uInk;
 uniform sampler2D uRefl;
 uniform vec2 uRes;
 uniform float uTime;
+uniform vec4 uBlast;
 varying vec3 vW;
 float hash(vec2 p) { p = fract(p * vec2(127.31, 311.73)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 float noise(vec2 p) {
@@ -113,6 +119,14 @@ void main() {
   /* light on the crests */
   float crest = smoothstep(.1, .34, slope) * smoothstep(.42, .66, h);
   col += uCream * crest * .34 * near;
+  /* rings that run out from the impact */
+  if (uBlast.w > 0.) {
+    float r = length(vW.xz - uBlast.xz), front = uBlast.w * 62.;
+    float ring = exp(-pow((r - front) / 2.2, 2.)) + .5 * exp(-pow((r - front * .62) / 1.6, 2.)) + .3 * exp(-pow((r - front * .36) / 1.2, 2.));
+    float fade = exp(-uBlast.w * 1.1);
+    col = mix(col, mix(uPink, vec3(1.), .55), min(ring * fade, 1.));
+    col += uPink * exp(-r / 14.) * fade * .8;
+  }
   col = mix(uInk, col, smoothstep(230., 90., far));
   gl_FragColor = vec4(col, 1.);
 }

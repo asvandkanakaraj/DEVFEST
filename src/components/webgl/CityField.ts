@@ -21,13 +21,22 @@ const DIVE = 0.62;
 const MAX = 26;
 const PUFFS = 90;
 
+const span = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+const ease = (t: number) => t * t * (3 - 2 * t);
 const fallTime = (h: number) => T_FALL + Math.sqrt((2 * h) / GRAVITY);
 
-/** How far a tower leans at height y. The shader and the click share it. */
-const sway = (time: number, x: number, y: number) => Math.sin(time * 0.95 + x * 0.37) * y * y * 0.00085;
+/*
+ * The way out of the hero, in seconds: a giant cursor drops into the bay, the blast throws the city
+ * outwards, the camera charges into it, and squares of black close over the picture.
+ */
+export const OUTRO = 3.5;
+/** When the cursor hits the water. */
+export const IMPACT = 0.95;
+const SPREAD = 62; // speed of the shock wave
 
 const shared = /* glsl */ `
 uniform float uTime, uMirror;
+uniform vec4 uBlast; /* xyz of the impact, w: seconds since (negative: not yet) */
 uniform vec4 uHit[${MAX}];   /* xyz of the hit, w: seconds since (negative: standing) */
 uniform vec4 uBase[${MAX}];  /* centre x, centre z, height, half width */
 float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
@@ -38,8 +47,8 @@ const vert = /* glsl */ `
 attribute vec3 aPos, aSize;
 attribute vec4 aInfo; /* seed, kind, tower, unused */
 ${shared}
-varying vec3 vN, vL, vSize;
-varying float vKind, vHeap;
+varying vec3 vN, vL, vSize, vAt;
+varying float vKind, vHeap, vTower;
 mat3 turn(vec3 a) {
   vec3 s = sin(a), c = cos(a);
   return mat3(c.y * c.z, c.y * s.z, -s.y, s.x * s.y * c.z - c.x * s.z, s.x * s.y * s.z + c.x * c.z, s.x * c.y, c.x * s.y * c.z + s.x * s.z, c.x * s.y * s.z - s.x * c.z, c.x * c.y);
@@ -98,13 +107,25 @@ void main() {
       }
     }
   }
-  if (aInfo.z >= 0.) p.x += sin(uTime * .95 + uBase[int(aInfo.z + .5)].x * .37) * p.y * p.y * .00085;
+  if (aInfo.z >= 0. && uBlast.w > 0.) {
+    vec3 away = p - uBlast.xyz;
+    float d = length(away), t = uBlast.w - d / ${SPREAD.toFixed(1)};
+    if (t > 0.) {
+      vec3 r = vec3(h1(seed + 2.3), h1(seed + 4.1), h1(seed + 6.7));
+      vec3 v = normalize(away / d + vec3(r.x - .5, r.y * .9, r.z - .3)) * (13. + 26. * r.z * r.z) * exp(-d / 70.);
+      p += v * t * 1.25;
+      p.y -= 7. * t * t;
+      spin += (r - .5) * 11. * t;
+    }
+  }
   vec3 n = normal, q = position * aSize * size;
   if (spin != vec3(0.)) { mat3 m = turn(spin); n = m * n; q = m * q; }
   vN = n;
   vL = position + .5;
   vSize = aSize;
   vKind = aInfo.y;
+  vTower = aInfo.z;
+  vAt = aPos + position * aSize; /* where it stands, for textures that stay on the wall */
   vec3 w = p + q;
   if (uMirror > .5) w.y = 2. * SEA - w.y; /* upside down, for the reflection */
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
@@ -115,8 +136,25 @@ void main() {
 const frag = /* glsl */ `
 precision highp float;
 uniform vec3 uCream, uPink, uInk;
-varying vec3 vN, vL, vSize;
-varying float vKind, vHeap;
+varying vec3 vN, vL, vSize, vAt;
+varying float vKind, vHeap, vTower;
+float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+float h2(vec2 p) { p = fract(p * vec2(127.31, 311.73)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y);
+}
+/* faded plaster: every tone is mixed from the page's own cream, pink and ink */
+vec3 paint(float t) {
+  float k = floor(h1(t + 3.7) * 6.);
+  if (k < 1.) return uCream;
+  if (k < 2.) return mix(uCream, uPink, .3);
+  if (k < 3.) return mix(uCream, uPink, .14);
+  if (k < 4.) return mix(mix(uCream, uPink, .38), uInk, .3);
+  if (k < 5.) return mix(uCream, vec3(.78, .72, .86), .75);
+  return mix(uCream, vec3(.93, .8, .7), .8);
+}
 float bar(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) - smoothstep(b - w, b + w, x); }
 void main() {
   float up = step(.7, abs(vN.y));
@@ -130,10 +168,32 @@ void main() {
     else if (vKind < 2.5) win = bar(f.y, .34, .96, w.y);
     else if (vKind > 4.5) win = bar(f.x, .26, .74, w.x) * bar(f.y, .28, .72, w.y);
   }
-  vec3 wall = vKind > 3.5 && vKind < 4.5 ? uPink : uCream;
+  bool sign1 = vKind > 3.5 && vKind < 4.5;
+  vec3 wall = sign1 ? uPink : vTower < -.5 ? uCream * .97 : paint(vTower);
+  /* plaster: blotches, fine grain, streaks of rain under the ledges, a seam at every floor */
+  vec2 q = up > .5 ? vAt.xz : vec2(abs(vN.x) > abs(vN.z) ? vAt.z : vAt.x, vAt.y);
+  float seed = max(vTower, 0.) * 13.7;
+  float fine = smoothstep(.5, .1, max(fwidth(q.x), fwidth(q.y)) * 2.);
+  float tex = (vn(q * .55 + seed) - .5) * .2 + (vn(q * 3.1 + seed) - .5) * .13 + (vn(q * 9. + seed) - .5) * .16 * fine;
+  if (up < .5 && !sign1) {
+    tex -= smoothstep(.5, .95, vn(vec2(q.x * 3.4 + seed, q.y * .16))) * .2;
+    tex -= (1. - smoothstep(0., .05 + w.y, vL.y)) * .16;
+    /* some towers are brick */
+    if (vTower > -.5 && h1(vTower + 8.1) > .55) {
+      vec2 b = q * vec2(2.6, 5.2);
+      b.x += .5 * mod(floor(b.y), 2.);
+      vec2 g = min(fract(b), 1. - fract(b));
+      tex -= (1. - smoothstep(.03, .14, min(g.x * 2., g.y))) * .17 * fine;
+    }
+    s *= mix(.72, 1.04, smoothstep(0., 9., vAt.y)); /* darker toward the street */
+  }
+  wall *= 1. + tex * (sign1 ? .35 : 1.);
   vec3 col = mix(uInk, wall, s);
-  if (vKind > 4.5) col = mix(mix(uInk, uCream, .13 * s + .03), uCream * .95, win);
-  else col = mix(col, uInk, win * .95);
+  /* here and there someone is still up */
+  vec2 room = floor(vAt.xy + vAt.z + .5);
+  float on = step(.9, h2(room + seed));
+  if (vKind > 4.5) col = mix(mix(uInk, wall, .15 * s + .03) * (1. + tex), mix(wall, uPink, on * .9), win * .95);
+  else col = mix(col, mix(uInk, mix(uPink, uCream, .35), on * step(vKind, .5) * .85), win * .95);
   gl_FragColor = vec4(col, 1.);
 }
 `;
@@ -194,7 +254,50 @@ const ARROW = [
   "o#######o..", "o########o.", "o#####ooooo", "o##o##o....", "o#o.o##o...", "oo..o##o...", ".....oo....",
 ];
 
-const LEAN = new THREE.Vector3(1, 0, 0);
+/** The column of water: blocks shot up and out of the impact. */
+const sprayVert = /* glsl */ `
+attribute float aSeed;
+${shared}
+uniform vec3 uCream, uPink;
+varying vec3 vC;
+void main() {
+  float t = max(uBlast.w, 0.), a = h1(aSeed) * 6.2832, r1 = h1(aSeed + .3), r2 = h1(aSeed + .7);
+  float up = 14. + 44. * r1 * r1, out1 = (3. + 20. * r2) * (1.3 - r1);
+  vec3 p = uBlast.xyz + vec3(cos(a) * out1 * t, up * t - 13. * t * t, sin(a) * out1 * t);
+  float size = (.35 + 1.1 * r2 * r2) * smoothstep(0., .08, t);
+  float c = cos(t * 6. * r1 + a), s = sin(t * 6. * r1 + a);
+  vec3 q = position * size;
+  q.xy = mat2(c, s, -s, c) * q.xy;
+  vC = (h1(aSeed + .9) > .45 ? uPink : uCream) * (.62 + .38 * normal.z);
+  vec3 w = p + q;
+  if (uMirror > .5) w.y = 2. * SEA - w.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+}
+`.replace("SEA", SEA.toFixed(2));
+
+/* Laid over the picture during the blast: a flash, then squares that close in from the impact. */
+const veilFrag = /* glsl */ `
+precision highp float;
+uniform vec3 uPink, uInk;
+uniform vec2 uRes, uMid;
+uniform float uFlash, uClose;
+float h2(vec2 p) { p = fract(p * vec2(127.31, 311.73)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+void main() {
+  float cell = uRes.y / 30.;
+  vec2 c = floor(gl_FragCoord.xy / cell);
+  vec2 m = uMid * uRes;
+  float far = length(max(m, uRes - m));
+  float d = length((c + .5) * cell - m) / far + h2(c) * .3;
+  float w = uClose * 1.42;
+  float shut = step(d, w), edge = shut * step(w - .09, d);
+  float r = length(gl_FragCoord.xy - m) / uRes.y;
+  vec3 col = mix(uInk, uPink, edge);
+  float a = shut;
+  vec3 glow = mix(uPink, vec3(1.), smoothstep(.7, .1, r));
+  float f = uFlash * exp(-r * 1.6);
+  gl_FragColor = vec4(mix(glow, col, a), max(a, f));
+}
+`;
 
 type Tier = { w: number; d: number; from: number; floors: number };
 type Tower = { x: number; z: number; tiers: Tier[]; H: number; kind: number; boxes: THREE.Box3[]; t: number; pending: boolean };
@@ -212,7 +315,12 @@ const PLAN: number[][] = [
 ];
 
 export class CityField {
-  scroll = 0;
+  /** Seconds into the way out, 0 to OUTRO. Set by the scroll. */
+  outro = 0;
+  readonly length = OUTRO;
+  private bomb!: THREE.Mesh;
+  private spray!: THREE.Mesh;
+  private hole = new THREE.Vector3();
   pointer: { x: number; y: number } | null = null;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -223,7 +331,6 @@ export class CityField {
   private arrow: THREE.BufferGeometry;
   private arrowMat: THREE.ShaderMaterial;
   private ray = new THREE.Raycaster();
-  private wide = new THREE.Box3();
   private look = new THREE.Vector2();
   private shake = 0;
   private time = 0;
@@ -305,7 +412,8 @@ export class CityField {
 
     const at = (i: number) => this.towers[i];
     this.uniforms = {
-      uCream: { value: col("--cream") }, uPink: { value: col("--pink") }, uInk: { value: ink }, uTime: { value: 0 }, uMirror: { value: 0 },
+      uCream: { value: col("--cream") }, uPink: { value: col("--pink") }, uInk: { value: ink }, uTime: { value: 0 }, uMirror: { value: 0 }, uBlast: { value: new THREE.Vector4(0, 0, 0, -1) },
+      uMid: { value: new THREE.Vector2(0.5, 0.5) }, uFlash: { value: 0 }, uClose: { value: 0 },
       uRefl: { value: this.mirror.texture }, uRes: { value: new THREE.Vector2(1, 1) },
       uHit: { value: Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 0, -1)) },
       uBase: { value: Array.from({ length: MAX }, (_, i) => (at(i) ? new THREE.Vector4(at(i).x, at(i).z, at(i).H, at(i).tiers[0].w / 2) : new THREE.Vector4(0, 0, 1, 1))) },
@@ -374,6 +482,30 @@ export class CityField {
       vertexShader: "attribute float aTint; varying float vT, vS; void main() { vT = aTint; vS = normal.z > .5 ? 1. : .55; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: "precision highp float; uniform vec3 uPink, uInk; varying float vT, vS; void main() { gl_FragColor = vec4(mix(uInk, mix(vec3(1.), uPink, vT), vS), 1.); }",
     });
+    this.bomb = new THREE.Mesh(this.arrow, this.arrowMat);
+    this.bomb.scale.setScalar(4.2);
+    this.bomb.visible = false;
+    this.scene.add(this.bomb);
+
+    // water and light thrown up by the impact
+    const sg = new THREE.InstancedBufferGeometry();
+    sg.index = box.index;
+    sg.setAttribute("position", box.getAttribute("position"));
+    sg.setAttribute("normal", box.getAttribute("normal"));
+    sg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: 420 }, (_, i) => i + 1), 1));
+    sg.instanceCount = 420;
+    const sm = new THREE.ShaderMaterial({ vertexShader: sprayVert, fragmentShader: "precision highp float; varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }", uniforms: this.uniforms });
+    this.spray = new THREE.Mesh(sg, sm);
+    this.spray.frustumCulled = false;
+    this.spray.visible = false;
+    this.scene.add(this.spray);
+    const vm = new THREE.ShaderMaterial({ vertexShader: "void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }", fragmentShader: veilFrag, uniforms: this.uniforms, transparent: true, depthTest: false, depthWrite: false });
+    const veil = new THREE.Mesh(quad, vm);
+    veil.frustumCulled = false;
+    veil.renderOrder = 9;
+    this.scene.add(veil);
+    this.dry.push(veil);
+    this.trash.push(sg, sm, vm);
     this.trash.push(g, mat, dg, dustMat, box, quad, cube, this.arrow, this.arrowMat);
 
     // opening: the city goes up from left to right, with the same move as a rebuild
@@ -410,36 +542,62 @@ export class CityField {
   }
 
   private place() {
-    const s = this.scroll, cam = this.camera;
+    const cam = this.camera, o = this.outro;
     // the view drifts by itself; the pointer only adds to it
-    const kx = this.look.x + Math.sin(this.time * 0.21) * 2.1, ky = this.look.y + Math.sin(this.time * 0.17 + 1) * 0.7;
-    if (this.portrait) {
-      cam.position.set(19 + kx, 14 + s * 10, 172);
-      cam.lookAt(21 + s * 3, 34 - s * 4, -6);
-    } else {
-      cam.position.set(-3 + kx * 2 + s * 9, 7.5 + ky + s * 12, 74 - s * 8);
-      cam.lookAt(2 + s * 8, 13.6 - s * 3, -6);
+    const calm = 1 - span(o, 0, 0.7);
+    const kx = (this.look.x + Math.sin(this.time * 0.21) * 2.1) * calm, ky = (this.look.y + Math.sin(this.time * 0.17 + 1) * 0.7) * calm;
+    const from = this.portrait ? new THREE.Vector3(19 + kx, 14, 172) : new THREE.Vector3(-3 + kx * 2, 7.5 + ky, 74);
+    const look = this.portrait ? new THREE.Vector3(21, 34, -6) : new THREE.Vector3(2, 13.6, -6);
+    this.hole.set(this.portrait ? 21 : -12.5, SEA, this.portrait ? 14 : 5);
+    if (o > 0) {
+      // rise and turn to the water, hold for the blast, then charge into it
+      const a = ease(span(o, 0, IMPACT)), b = span(o, IMPACT + 0.25, OUTRO - 0.5) ** 2;
+      const back = this.portrait ? 120 : 62;
+      from.lerp(new THREE.Vector3(this.hole.x + 5 * (1 - b), 17 - 9 * b, this.hole.z + back), a);
+      look.lerp(new THREE.Vector3(this.hole.x, 8 - 4 * b, this.hole.z - 6), a);
+      from.z -= (back - 9) * b;
     }
-    if (this.shake > 0.001) {
-      cam.position.x += Math.sin(this.time * 71) * this.shake * 0.5;
-      cam.position.y += Math.cos(this.time * 83) * this.shake * 0.5;
+    cam.position.copy(from);
+    cam.lookAt(look);
+    const t = o - IMPACT, shake = Math.max(this.shake, t > 0 ? 2.6 * Math.exp(-t * 2.6) : 0);
+    if (shake > 0.001) {
+      cam.position.x += Math.sin(this.time * 71) * shake * 0.5;
+      cam.position.y += Math.cos(this.time * 83) * shake * 0.5;
     }
     cam.updateMatrixWorld();
+
+    const u = this.uniforms;
+    (u.uBlast.value as THREE.Vector4).set(this.hole.x, this.hole.y, this.hole.z, t);
+    u.uFlash.value = t > 0 ? Math.exp(-t * 4.5) : 0;
+    u.uClose.value = span(o, IMPACT + 0.95, OUTRO - 0.6);
+    this.spray.visible = t > 0;
+    const drop = span(o, 0.2, IMPACT);
+    this.bomb.visible = drop > 0 && t < 0.03;
+    if (this.bomb.visible) {
+      const k = drop * drop;
+      this.bomb.position.set(this.hole.x + 26 * (1 - k), this.hole.y + 62 * (1 - k), this.hole.z + 16 * (1 - k));
+      this.bomb.quaternion.copy(cam.quaternion);
+      this.bomb.rotateZ(Math.atan2(-62, -26) - Math.atan2(14, -6.5));
+    }
+    const mid = this.centre();
+    (u.uMid.value as THREE.Vector2).set(mid.x, 1 - mid.y);
+  }
+
+  /** Where the blast is in the view, as shares of its width and height. */
+  centre() {
+    const p = this.hole.clone().project(this.camera);
+    return { x: Math.min(0.9, Math.max(0.1, p.x / 2 + 0.5)), y: Math.min(0.95, Math.max(0.2, 0.5 - p.y / 2)) };
   }
 
   /** The standing tower under a point of the view (-1 to 1), and exactly where the point meets it. */
   private pick(x: number, y: number) {
     this.ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
-    const p = new THREE.Vector3(), ray = new THREE.Ray();
+    const p = new THREE.Vector3();
     let best: { tower: number; hit: THREE.Vector3; at: THREE.Vector3; d: number } | null = null;
     this.towers.forEach((t, i) => {
       if (t.t >= 0 || t.pending) return;
       t.boxes.forEach((b) => {
-        // towers lean a little as they move: look for the leaning wall, keep the hit on the upright one
-        ray.copy(this.ray.ray);
-        if (!ray.intersectBox(this.wide.copy(b).expandByVector(LEAN), p)) return;
-        ray.origin.x -= sway(this.time, t.x, p.y);
-        if (!ray.intersectBox(b, p)) return;
+        if (!this.ray.ray.intersectBox(b, p)) return;
         const d = p.distanceTo(this.ray.ray.origin);
         if (!best || d < best.d) best = { tower: i, hit: p.clone(), at: new THREE.Vector3(), d };
       });
@@ -453,14 +611,13 @@ export class CityField {
 
   /** Sends the cursor into whatever tower is under the point. */
   strike(x: number, y: number) {
-    const p = this.pick(x, y);
+    const p = this.outro > 0 ? null : this.pick(x, y);
     if (!p) return false;
     this.towers[p.tower].pending = true;
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
     const side = x > 0.45 ? -1 : 1;
     p.at.copy(p.hit);
-    p.at.x += sway(this.time, this.towers[p.tower].x, p.hit.y);
     const from = p.at.clone().addScaledVector(right, side * 20).addScaledVector(up, 26);
     from.z += 22;
     const mesh = new THREE.Mesh(this.arrow, this.arrowMat);

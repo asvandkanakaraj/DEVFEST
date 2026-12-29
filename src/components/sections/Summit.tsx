@@ -5,7 +5,7 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { POP, drawMountain } from "@/components/art/mountain";
+import { POP, drawFlag, drawMountain } from "@/components/art/mountain";
 import { Title } from "@/components/ui/Title";
 import { Cta } from "@/components/ui/Cta";
 import { site } from "@/content/devfest";
@@ -16,49 +16,64 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 export function Summit() {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const flag = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   useGSAP(
     () => {
-      const cv = canvas.current;
-      const c = cv?.getContext("2d");
-      if (!cv || !c) return;
-      const pink = getComputedStyle(document.documentElement).getPropertyValue("--pink");
-      let p = reduced ? 1 : 0;
+      const cv = canvas.current, fl = flag.current;
+      const c = cv?.getContext("2d"), fc = fl?.getContext("2d");
+      if (!cv || !fl || !c || !fc) return;
+      const pink = getComputedStyle(document.documentElement).getPropertyValue("--pink").trim();
+      const now = { p: reduced ? 1 : 0, up: reduced ? 1 : 0 };
       // seconds since the flag reached the top; the pop plays once per arrival
-      let pop = -1, raf = 0, last = 0;
-      const draw = () => drawMountain(c, cv.width, cv.height, p, pink, pop);
-      const play = (now: number) => {
-        pop += Math.min(0.05, (now - last) / 1000);
-        last = now;
-        if (pop > POP) pop = -1;
-        draw();
-        raf = pop >= 0 ? requestAnimationFrame(play) : 0;
+      let pop = -1, time = 0, px = 3, d = 1, raf = 0, last = 0;
+      const mountain = () => drawMountain(c, cv.width, cv.height, now.p, pink);
+      const cloth = () => drawFlag(fc, fl.width, fl.height, now.up, time, pop, pink, px * d);
+      const loop = (t: number) => {
+        const dt = Math.min(0.05, (t - last) / 1000);
+        last = t;
+        time += dt;
+        if (pop >= 0 && (pop += dt) > POP) pop = -1;
+        cloth();
+        raf = requestAnimationFrame(loop);
       };
-      let armed = true;
       const ro = new ResizeObserver(() => {
-        const px = cv.clientWidth < 700 ? 2 : 3;
+        px = cv.clientWidth < 700 ? 2 : 3;
+        d = Math.min(devicePixelRatio || 1, 2);
         cv.width = Math.round(cv.clientWidth / px);
         cv.height = Math.round(cv.clientHeight / px);
-        draw();
+        fl.width = Math.round(cv.clientWidth * d);
+        fl.height = Math.round(cv.clientHeight * d);
+        mountain();
+        cloth();
       });
       ro.observe(cv);
-      if (!reduced)
+      const io = new IntersectionObserver(([e]) => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        if (!e.isIntersecting || reduced) return;
+        last = performance.now();
+        raf = requestAnimationFrame(loop);
+      });
+      io.observe(cv);
+      if (!reduced) {
+        const film = gsap.timeline({ paused: true });
+        film.to(now, { p: 1, duration: 1.5, ease: "power2.out", onUpdate: mountain });
+        film.to(now, { up: 1, duration: 0.9, ease: "back.out(1.2)", onComplete: () => (pop = 0) }, 0.95);
+        // it plays at its own speed, and again on every visit
+        ScrollTrigger.create({ trigger: cv, start: "top 62%", onEnter: () => film.restart() });
         ScrollTrigger.create({
-          trigger: cv, start: "top 95%", end: "bottom 97%",
-          onUpdate: (s) => {
-            p = s.progress;
-            if (p < 0.6) armed = true;
-            if (p > 0.9 && armed) {
-              armed = false;
-              pop = 0;
-              last = performance.now();
-              if (!raf) raf = requestAnimationFrame(play);
-            }
-            draw();
+          trigger: cv, start: "top bottom",
+          onLeaveBack: () => {
+            film.pause(0);
+            now.p = now.up = 0;
+            mountain();
           },
         });
+      }
       return () => {
         ro.disconnect();
+        io.disconnect();
         cancelAnimationFrame(raf);
       };
     },
@@ -71,7 +86,10 @@ export function Summit() {
           <Title lines={["See you at the summit"]} narrow={["See you at", "the summit"]} />
           <div><Cta /></div>
         </div>
-        <canvas ref={canvas} aria-hidden />
+        <div className="summit__view" aria-hidden>
+          <canvas ref={canvas} />
+          <canvas ref={flag} className="summit__flag" />
+        </div>
       </section>
       <footer className="footer ink">
         <div className="grid12">

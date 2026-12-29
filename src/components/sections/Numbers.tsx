@@ -1,88 +1,91 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useGSAP } from "@gsap/react";
 import { Title } from "@/components/ui/Title";
-import { Voices } from "@/components/ui/Voices";
 import { brief } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Swarm } from "./swarm";
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+/** `u`: 0 the city stands, 1 the first figure is there, 2 the second, and so on. */
+export type NumbersHandle = { seek: (u: number, centre?: { x: number; y: number }) => void };
 
-const BEATS = brief.stats.length + 1;
-/** Share of a beat that holds still before the dots leave for the next figure. */
-const HOLD = 0.42;
-
-/** The view stands still while the scroll turns one swarm of dots into each figure in turn. */
-export function Numbers() {
+/** Dots thrown out by the blast gather into one figure after another. */
+export function Numbers({ ref }: { ref: Ref<NumbersHandle> }) {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const swarm = useRef<Swarm | null>(null);
+  const words = useRef<HTMLElement[]>([]);
+  const letters = useRef<gsap.core.Tween | null>(null);
   const reduced = useReducedMotion();
-  useGSAP(
-    () => {
-      const el = root.current, cv = canvas.current;
-      if (!el || !cv || reduced) return;
-      const stage = cv.parentElement!;
-      const words = gsap.utils.toArray<HTMLElement>(".numbers__beat", el);
-      const font = getComputedStyle(document.documentElement).getPropertyValue("--font-anton");
-      const swarm = new Swarm(cv, brief.stats.map((s) => s.value), font);
-      const say = (at: number) =>
-        words.forEach((w, i) => {
-          const off = at - i, v = Math.max(0, 1 - Math.abs(off) / 0.3);
-          w.style.opacity = v.toFixed(3);
-          w.style.transform = `translateY(${(-off * 90).toFixed(1)}px)`;
-          w.style.visibility = v ? "visible" : "hidden";
-        });
-      say(0);
-      let gone = false;
-      const ro = new ResizeObserver(() => !gone && swarm.resize(stage.clientWidth, stage.clientHeight));
-      document.fonts.load(`40px ${font}`).finally(() => ro.observe(stage));
-      ScrollTrigger.create({ trigger: el, start: "top 90%", end: "top top", onUpdate: (s) => (swarm.gather = s.progress) });
-      ScrollTrigger.create({
-        trigger: el, start: "top top", end: "bottom bottom",
-        onUpdate: (s) => {
-          const u = Math.min(s.progress * BEATS, BEATS - 0.001), k = Math.floor(u);
-          const at = k + (k < BEATS - 1 ? Math.max(0, (u - k - HOLD) / (1 - HOLD)) : 0);
-          swarm.at = at;
-          say(at);
-        },
-      });
-      const io = new IntersectionObserver(([e]) => (e.isIntersecting ? swarm.start() : swarm.stop()));
-      io.observe(stage);
-      const move = (e: PointerEvent) => {
-        const r = stage.getBoundingClientRect();
-        swarm.pointer = e.pointerType === "mouse" ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
-      };
-      const leave = () => (swarm.pointer = null);
-      stage.addEventListener("pointermove", move);
-      stage.addEventListener("pointerleave", leave);
-      return () => {
-        gone = true;
-        swarm.stop();
-        ro.disconnect();
-        io.disconnect();
-        stage.removeEventListener("pointermove", move);
-        stage.removeEventListener("pointerleave", leave);
-        words.forEach((w) => w.removeAttribute("style"));
-      };
+
+  const say = (u: number) => {
+    const at = Math.max(0, u - 1);
+    root.current?.style.setProperty("visibility", u > 0 ? "visible" : "hidden");
+    letters.current?.progress(gsap.utils.clamp(0, 1, (u - 0.76) / 0.24));
+    words.current.forEach((w, i) => {
+      const off = at - i, v = Math.max(0, 1 - Math.abs(off) / 0.42);
+      w.style.opacity = v.toFixed(3);
+      w.style.transform = `translateY(${(-off * 70).toFixed(1)}px)`;
+      w.style.visibility = v && u > 0.7 ? "visible" : "hidden";
+    });
+  };
+  useImperativeHandle(ref, () => ({
+    seek: (u, centre) => {
+      const s = swarm.current;
+      if (s) {
+        s.at = Math.max(0, u - 1);
+        s.burst = Math.min(1, u);
+        if (centre) s.centre = centre;
+        if (u > 0) s.start();
+        else s.stop();
+      }
+      say(u);
     },
-    { scope: root, dependencies: [reduced], revertOnUpdate: true },
-  );
+  }));
+
+  useEffect(() => {
+    const el = root.current, cv = canvas.current;
+    if (!el || !cv || reduced) return;
+    words.current = [...el.querySelectorAll<HTMLElement>(".numbers__beat")];
+    letters.current = gsap.fromTo(el.querySelectorAll(".numbers__beat--first [data-c], .numbers__beat--first .copy"), { yPercent: 115, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.5, ease: "expo.out", stagger: 0.014, paused: true });
+    const font = getComputedStyle(document.documentElement).getPropertyValue("--font-anton");
+    const s = new Swarm(cv, brief.stats.map((x) => x.value), font);
+    swarm.current = s;
+    say(0);
+    let gone = false;
+    const ro = new ResizeObserver(() => !gone && s.resize(el.clientWidth, el.clientHeight));
+    document.fonts.load(`40px ${font}`).finally(() => ro.observe(el));
+    const move = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      s.pointer = e.pointerType === "mouse" ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
+    };
+    const leave = () => (s.pointer = null);
+    const stage = el.parentElement!;
+    stage.addEventListener("pointermove", move);
+    stage.addEventListener("pointerleave", leave);
+    return () => {
+      gone = true;
+      s.stop();
+      swarm.current = null;
+      ro.disconnect();
+      letters.current?.revert();
+      stage.removeEventListener("pointermove", move);
+      stage.removeEventListener("pointerleave", leave);
+      el.removeAttribute("style");
+      words.current.forEach((w) => w.removeAttribute("style"));
+      words.current = [];
+    };
+  }, [reduced]);
+
   return (
-    <section ref={root} className="numbers ink" id="about" data-still={reduced} style={{ "--beats": BEATS } as React.CSSProperties} aria-label={brief.line}>
-      <div className="numbers__stage">
-        {!reduced && <canvas ref={canvas} aria-hidden />}
-        <div className="numbers__beat numbers__beat--first">
-          <Title lines={brief.lines} narrow={brief.narrow} />
-          <p className="copy">{brief.copy}</p>
-        </div>
-        {brief.stats.map((s) => (
-          <p key={s.label} className="numbers__beat display"><Voices text={s.label} first="wide" /></p>
-        ))}
+    <section ref={root} className="numbers" id="about" aria-label={brief.line}>
+      {!reduced && <canvas ref={canvas} aria-hidden />}
+      <div className="numbers__beat numbers__beat--first">
+        <Title lines={brief.lines} narrow={brief.narrow} manual />
+        <p className="copy">{brief.copy}</p>
       </div>
+      {brief.stats.map((s) => <p key={s.label} className="numbers__beat display"><span className={reduced ? undefined : "sr-only"}>{s.value} </span>{s.label}</p>)}
     </section>
   );
 }

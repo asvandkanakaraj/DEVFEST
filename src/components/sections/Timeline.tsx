@@ -1,4 +1,3 @@
-import { Voices } from "@/components/ui/Voices";
 import { days } from "@/content/devfest";
 
 const Letters = ({ text }: { text: string }) => [...text].map((c, i) => <span key={i} data-l>{c}</span>);
@@ -14,8 +13,8 @@ export function TimelineLayer({ W, H }: { W: number; H: number }) {
       <div className="tl__stage" aria-hidden>
         <svg className="tl__svg" viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`}>
           <g className="cal">
-            <text className="cal__month v-wide">January</text>
-            <text className="cal__year v-tight">2027</text>
+            <text className="cal__month">January</text>
+            <text className="cal__year">2027</text>
             <g className="cal__week">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <text key={d}>{d}</text>)}</g>
             {Array.from({ length: 31 }, (_, i) => (
               <g key={i} className="cal__day">
@@ -44,7 +43,7 @@ export function TimelineStill() {
     <section className="section ink tl-still" aria-label="Timeline">
       <div className="grid12">
         {days.map((d) => (
-          <div key={d.title}><h2 className="display"><Voices text={d.title} /></h2><p className="copy">{d.copy}</p></div>
+          <div key={d.title}><h2 className="display">{d.title}</h2><p className="copy">{d.copy}</p></div>
         ))}
       </div>
     </section>

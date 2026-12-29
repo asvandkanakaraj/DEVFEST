@@ -2,27 +2,52 @@
 
 import Image from "next/image";
 import { Logo3D } from "@/components/webgl/Logo3D";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import type { CityField } from "@/components/webgl/CityField";
 import { Cta } from "@/components/ui/Cta";
 import Shuffle from "@/components/ui/Shuffle";
-import { Voices } from "@/components/ui/Voices";
 import { site } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useWebgl } from "@/lib/webgl";
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+gsap.registerPlugin(useGSAP);
 
-export function Hero() {
+/** `p`: 0 the city stands, 1 it is gone. Returns where the blast is in the view. */
+export type HeroHandle = { seek: (p: number) => { x: number; y: number } | undefined };
+
+export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<CityField | null>(null);
+  const out = useRef(0);
   const reduced = useReducedMotion();
   const webgl = useWebgl();
   const [solid, setSolid] = useState(false);
+
+  useImperativeHandle(ref, () => ({
+    seek: (p) => {
+      const el = root.current, f = field.current;
+      out.current = p;
+      if (!el) return;
+      const copy = el.querySelector<HTMLElement>(".hero__copy")!, head = el.querySelector<HTMLElement>(".header")!;
+      const gone = Math.min(1, p / 0.16);
+      [copy, head].forEach((n) => {
+        n.style.opacity = String(1 - gone);
+        n.style.visibility = gone < 1 ? "" : "hidden";
+      });
+      copy.style.transform = `translateY(${-gone * 60}px)`;
+      // without the city there is nothing to blow up: the picture just fades
+      el.style.opacity = f ? "" : String(1 - p);
+      el.style.visibility = p < 0.86 ? "" : "hidden";
+      if (!f) return;
+      f.outro = p * f.length;
+      if (p < 0.86) f.start();
+      else f.stop();
+      return f.centre();
+    },
+  }));
 
   useEffect(() => {
     const el = root.current, cv = canvas.current;
@@ -58,7 +83,8 @@ export function Hero() {
       });
       ro.observe(el);
       if (reduced) return;
-      io = new IntersectionObserver(([e]) => (e.isIntersecting ? f.start() : f.stop()));
+      f.outro = out.current * f.length;
+      io = new IntersectionObserver(([e]) => (e.isIntersecting && out.current < 0.86 ? f.start() : f.stop()));
       io.observe(el);
     }).catch(() => {});
     el.addEventListener("click", click);
@@ -81,15 +107,6 @@ export function Hero() {
       if (reduced) return;
       gsap.from(".hero__tag [data-word]", { autoAlpha: 0, y: 22, duration: 0.8, ease: "expo.out", stagger: 0.07, delay: 0.55 });
       gsap.from("[data-in]", { autoAlpha: 0, y: 24, duration: 0.9, ease: "expo.out", stagger: 0.1, delay: 0.9 });
-      ScrollTrigger.create({
-        trigger: root.current,
-        start: "top top",
-        end: "bottom top",
-        onUpdate: (s) => {
-          if (field.current) field.current.scroll = s.progress;
-        },
-      });
-      gsap.to(".hero__copy", { yPercent: -14, autoAlpha: 0, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "45% top", scrub: true } });
     },
     { scope: root, dependencies: [reduced], revertOnUpdate: true },
   );
@@ -113,7 +130,7 @@ export function Hero() {
           {webgl && <Logo3D onReady={() => setSolid(true)} />}
         </h1>
         <p className="heading hero__tag">
-          <Voices text={site.tagline} first="wide" />
+          {site.tagline.split(" ").map((w, i) => <span key={i} data-word>{w} </span>)}
         </p>
         <div className="hero__act" data-in><Cta /></div>
       </div>

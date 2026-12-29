@@ -8,13 +8,17 @@ const ARROW = [
 
 type Shape = { pts: Float32Array; pink: boolean };
 const smooth = (t: number) => t * t * (3 - 2 * t);
+/** Share of the way out at which the blast goes off (IMPACT / OUTRO of the city). */
+const HIT = 0.95 / 3.5;
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 
 /** Square dots that hold one figure after another. `at` says which: 1.4 is 40% of the way from the second to the third. */
 export class Swarm {
   at = 0;
-  /** 0: strewn over the whole view. 1: gathered. */
-  gather = 0;
+  /** 0: nothing yet. Then the dots fly out of the blast; 1: gathered into the first figure. */
+  burst = 0;
+  /** Where the blast is, as shares of the view. */
+  centre = { x: 0.4, y: 0.7 };
   pointer: { x: number; y: number } | null = null;
   private c: CanvasRenderingContext2D;
   private shapes: Shape[] = [];
@@ -42,9 +46,9 @@ export class Swarm {
     this.cv.height = Math.round(H * d);
     this.c.setTransform(d, 0, 0, d, 0, 0);
     const small = W < 700;
-    this.N = small ? 1500 : 2600;
+    this.N = small ? 480 : 820;
     const boxW = small ? W * 0.86 : W * 0.66, boxH = H * (small ? 0.3 : 0.42), cy = H * (small ? 0.32 : 0.34);
-    this.cell = small ? 5.6 : Math.max(7, Math.min(W / 150, H / 82));
+    this.cell = small ? 8 : Math.max(9, Math.min(W / 118, H / 66));
     this.shapes = [this.arrow(W / 2, cy, boxH), ...this.figures.map((t, i) => this.text(t, W / 2, cy, boxW, boxH, i % 2 === 1))];
     if (this.rnd.length !== this.N * 5) {
       this.rnd = Float32Array.from({ length: this.N * 5 }, (_, i) => noise1(i, 131));
@@ -96,18 +100,22 @@ export class Swarm {
     c.clearRect(0, 0, W, H);
     const k = Math.min(this.shapes.length - 2, Math.floor(this.at)), m = this.at - k;
     const A = this.shapes[k], B = this.shapes[k + 1];
-    const s = this.cell * 0.76, spread = Math.min(W, H) * 0.24, e = 1 - Math.exp(-dt * 10);
+    const s = Math.max(2.4, this.cell * 0.36), e = 1 - Math.exp(-dt * 10);
     const later: number[] = [];
     c.fillStyle = "#fff";
     for (let i = 0; i < N; i++) {
-      const r1 = rnd[i * 5], r2 = rnd[i * 5 + 1], r3 = rnd[i * 5 + 2];
-      const t = clamp((m - r1 * 0.45) / 0.55), g = smooth(t), arc = Math.sin(Math.PI * t);
-      const a = r2 * 6.283 + arc * 1.8 + this.time * 0.15 * arc;
-      let x = A.pts[i * 2] + (B.pts[i * 2] - A.pts[i * 2]) * g + Math.cos(a) * arc * spread * (0.25 + r3);
-      let y = A.pts[i * 2 + 1] + (B.pts[i * 2 + 1] - A.pts[i * 2 + 1]) * g + Math.sin(a) * arc * spread * (0.25 + r3) * 0.8;
-      const q = smooth(clamp((this.gather - r3 * 0.4) / 0.6));
-      x = rnd[i * 5 + 3] * W * (1 - q) + x * q + Math.sin(this.time * 1.7 + i) * 0.7;
-      y = (rnd[i * 5 + 4] * H * 1.1 + Math.sin(this.time * 0.4 + i) * 14) * (1 - q) + y * q + Math.cos(this.time * 1.4 + i * 1.7) * 0.7;
+      const r1 = rnd[i * 5], r3 = rnd[i * 5 + 2];
+      const t = clamp((m - r1 * 0.35) / 0.65), g = smooth(t);
+      let x = A.pts[i * 2] + (B.pts[i * 2] - A.pts[i * 2]) * g;
+      let y = A.pts[i * 2 + 1] + (B.pts[i * 2 + 1] - A.pts[i * 2 + 1]) * g;
+      if (this.burst < 1) {
+        const fly = 1 - (1 - clamp((this.burst - HIT) / 0.4)) ** 3, home = smooth(clamp((this.burst - 0.64 - r3 * 0.12) / 0.24));
+        if (fly <= 0) continue;
+        const ox = this.centre.x * W, oy = this.centre.y * H;
+        const sx = ox + (rnd[i * 5 + 3] * 1.1 - 0.05) * W * fly - ox * fly, sy = oy + (rnd[i * 5 + 4] * 1.1 - 0.05) * H * fly - oy * fly;
+        x = sx + (x - sx) * home;
+        y = sy + (y - sy) * home;
+      }
       let ox = 0, oy = 0;
       if (this.pointer) {
         const dx = x - this.pointer.x, dy = y - this.pointer.y, d = Math.hypot(dx, dy) || 1;

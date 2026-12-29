@@ -3,7 +3,7 @@ export const MAX_PTS = 26;
 const common = /* glsl */ `
 precision highp float;
 uniform vec2 uView, uDHalf, uPtr;
-uniform float uDpr, uTime, uNumber, uNumY;
+uniform float uDpr, uTime, uNumber, uNumY, uAmb;
 uniform vec3 uInk, uGlass, uPink;
 uniform sampler2D uDigit;
 vec2 screen() { return (gl_FragCoord.xy / uDpr - uView * .5) * vec2(1., -1.); }
@@ -14,6 +14,24 @@ vec2 digit(vec2 p) {
   if (uNumber < .5 || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) return vec2(70., 0.);
   return texture2D(uDigit, u).rg;
 }
+/* What lies behind the panes: slow ribbons of light in the dark. blur is in px, so frosted glass
+ * can look it up softly without a second pass. */
+vec3 beyond(vec2 p, float blur) {
+  vec3 c = uInk;
+  float x = p.x / uView.x * 6.2832, H = uView.y;
+  for (int i = 0; i < 4; i++) {
+    float a = float(i);
+    float ph = uTime * (.22 + .05 * a) + a * 2.1;
+    float y = H * (-.36 + .24 * a) + sin(x * (.55 + .16 * a) + ph) * H * .17 + sin(x * 1.6 - ph * .8 + a) * H * .045;
+    float slope = (cos(x * (.55 + .16 * a) + ph) * H * .17 * (.55 + .16 * a) + cos(x * 1.6 - ph * .8 + a) * H * .072) * 6.2832 / uView.x;
+    float d = abs(p.y - y) / sqrt(1. + slope * slope);
+    float w = i == 1 ? 2.2 : 3.5 + 2.5 * a;
+    float core = exp(-d * d / ((w + blur) * (w + blur))) * w / (w + blur * .55);
+    float halo = exp(-d / (H * .085 + blur)) * .2;
+    c += mix(uPink, vec3(1.), i == 1 ? .85 : .0) * (core + halo);
+  }
+  return mix(uInk, c, uAmb);
+}
 `;
 
 export const backVert = /* glsl */ `
@@ -22,7 +40,7 @@ void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }
 /* What shows in the gaps between the shards: ink, and the number itself. */
 export const backFrag = /* glsl */ `
 ${common}
-void main() { gl_FragColor = vec4(mix(uInk, uPink, digit(screen()).y), 1.); }
+void main() { gl_FragColor = vec4(mix(beyond(screen(), 0.), uPink, digit(screen()).y), 1.); }
 `;
 
 export const shardVert = /* glsl */ `
@@ -54,7 +72,7 @@ ${common}
 uniform vec2 uPts[${MAX_PTS}];
 uniform int uN;
 uniform vec2 uC, uTilt, uHub, uPiv, uCard;
-uniform float uMorph, uScale, uFade;
+uniform float uMorph, uScale, uFade, uWords;
 uniform float uP, uInset, uSeed, uHover, uCrack, uReveal, uReach;
 uniform sampler2D uArt;
 varying vec2 vL;
@@ -94,15 +112,51 @@ vec3 edge(vec2 p) {
   m = sqrt(m);
   return vec3(m * sg, -g / max(m, 1e-3));
 }
+/*
+ * A thick, polished pane. b: place on the pane from its middle, D: px in from its edge, n: the
+ * way out over that edge. The rounded edge acts as a lens: it bends what is behind it, each colour
+ * by its own amount, and catches the light; the flat middle is lightly frosted.
+ */
+vec3 pane(vec2 s, vec2 b, float D, vec2 n) {
+  float px = clamp(uView.x / 1440., .45, 1.25);
+  float e = clamp(1. - D / (26. * px), 0., 1.);
+  float bend = e * e / sqrt(1.02 - e * e * .96);
+  vec2 off = -n * bend * 34. * px - b * uScale * .07 + uTilt.xy * vec2(90., -90.);
+  float soft = mix(15., 1.5, smoothstep(.0, .5, e));
+  vec3 col = vec3(beyond(s + off * .84, soft).r, beyond(s + off, soft).g, beyond(s + off * 1.18, soft).b);
+  col = col * .9 + vec3(.05, .045, .056);
+  /* thickness: the light dips before the edge */
+  col *= 1. - .42 * smoothstep(.0, .35, e) * (1. - smoothstep(.45, .95, e));
+  /* a window's soft reflection across the upper left, sliding as the pane turns */
+  vec2 q = b / uCard + uTilt * vec2(2.6, 2.6);
+  col += .15 * smoothstep(1.5, .1, length(q - vec2(-.75, -1.25))) * (1. - .5 * e);
+  col += .05 * smoothstep(1.1, .0, length(q - vec2(.9, 1.2)));
+  /* rim */
+  float key = max(dot(n, normalize(vec2(-.55, -.83))), 0.), back = max(dot(n, normalize(vec2(.55, .83))), 0.);
+  float lip = smoothstep(2.6 * px, .5, D);
+  col += vec3(1.) * (pow(e, 3.) * (.1 + .5 * key + .2 * back) + lip * (.2 + .75 * key * key + .4 * back));
+  col += uPink * pow(e, 2.) * back * .35;
+  /* the pointer is a small lamp */
+  vec2 to = uPtr - s;
+  float r2 = dot(to, to);
+  col += vec3(1., .82, .92) * (exp(-r2 / 17000.) * .16 + lip * exp(-r2 / 60000.) * .9);
+  /* chosen: the pane fills with light, its edges stay glass */
+  return mix(col, vec3(.985, .975, .985) - .05 * smoothstep(.0, 1., length(q) * .6), uHover * (1. - smoothstep(.35, 1., e) * .75));
+}
 void main() {
   vec2 s = screen();
   vec3 ed = edge(crooked(vL));
   float d = ed.x - uInset;
   if (uMorph > 0.) {
     /* the broken outline straightens into a card */
-    vec2 b = vL - uPiv, k = uCard - abs(b);
-    d = mix(d, min(k.x, k.y), uMorph);
-    ed.yz = normalize(mix(ed.yz, k.x < k.y ? vec2(sign(b.x), 0.) : vec2(0., sign(b.y)), uMorph) + 1e-4);
+    vec2 b = vL - uPiv;
+    float R = min(uCard.x, uCard.y) * .16;
+    vec2 k = abs(b) - uCard + R;
+    vec2 o = max(k, 0.);
+    float in1 = R - length(o) - min(max(k.x, k.y), 0.);
+    vec2 n = k.x > 0. && k.y > 0. ? normalize(o) : k.x > k.y ? vec2(1., 0.) : vec2(0., 1.);
+    d = mix(d, in1, uMorph);
+    ed.yz = normalize(mix(ed.yz, n * sign(b + 1e-4), uMorph) + 1e-4);
   }
   float aa = clamp(fwidth(d), .1, 2.);
   float alpha = clamp(d / aa + .5, 0., 1.);
@@ -141,15 +195,17 @@ void main() {
   float behind = front * px * (.58 + .2 * hash(g));
   col = mix(col, uPink, behind);
 
+  if (uMorph > 0.) col = mix(col, pane(s, vL - uPiv, d, ed.yz), smoothstep(.1, .9, uMorph));
+
   /* the event */
   vec4 art = texture2D(uArt, q / uView + .5);
-  col = mix(col, mix(art.rgb, uPink, uHover), art.a * uReveal);
+  col = mix(col, mix(art.rgb, uPink, uHover * art.g), art.a * uReveal * uWords);
 
   /* edges */
   float lit = max(dot(ed.yz, normalize(vec2(-.5, -.86))), 0.);
   float toward = max(dot(ed.yz, normalize(uPtr - s + .01)), 0.) * exp(-length(uPtr - s) / 420.);
   vec3 rim = mix(vec3(1.), uPink, uHover);
-  col += rim * (bevel * bevel * (.05 + .16 * lit) + lip * (.18 + .5 * lit + .5 * toward + uHover)) * uReveal;
+  col += rim * (bevel * bevel * (.05 + .16 * lit) + lip * (.18 + .5 * lit + .5 * toward + uHover)) * uReveal * (1. - uMorph);
   /* before the break: a flat pane, with cracks running out from the middle */
   float crack = smoothstep(1.5, .3, abs(ed.x)) * step(length(s - uHub) + wob * 90., uCrack) * step(1., uCrack) * (1. - uReveal);
   col = mix(mix(uInk, col, uReveal), vec3(1.), crack * .85);
