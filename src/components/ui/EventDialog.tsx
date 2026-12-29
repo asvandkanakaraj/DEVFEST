@@ -1,0 +1,42 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { EventArt } from "@/components/art/EventArt";
+import { events } from "@/content/devfest";
+import { scroller } from "@/lib/scroll";
+
+const NAME = "devfest:event";
+
+/** Opens the details of event `i`, from anywhere on the page. */
+export const openEvent = (i: number) => window.dispatchEvent(new CustomEvent(NAME, { detail: i }));
+
+export function EventDialog() {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const open = (e: Event) => {
+      setI((e as CustomEvent<number>).detail);
+      scroller.lenis?.stop();
+      ref.current?.showModal();
+    };
+    window.addEventListener(NAME, open);
+    return () => window.removeEventListener(NAME, open);
+  }, []);
+  const e = events[i];
+  const facts = [["When", e.when], ["Team", e.team], ["Prize", e.prize]].filter((f) => f[1]);
+  return (
+    <dialog ref={ref} className="dialog" aria-labelledby="event-title" data-lenis-prevent onClose={() => scroller.lenis?.start()} onClick={(ev) => ev.target === ev.currentTarget && ref.current?.close()}>
+      <div className="dialog__in">
+        <EventArt index={i} className="dialog__art" />
+        <div>
+          <p>{e.kind}</p>
+          <h3 id="event-title" className="heading">{e.name}</h3>
+        </div>
+        <p>{e.details ?? e.tagline}</p>
+        {facts.length > 0 && <dl className="dialog__facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="heading">{v}</dd></div>)}</dl>}
+        {e.rules && <ul className="dialog__rules">{e.rules.map((r) => <li key={r}>{r}</li>)}</ul>}
+        <button type="button" className="btn dialog__x" onClick={() => ref.current?.close()}>Close</button>
+      </div>
+    </dialog>
+  );
+}

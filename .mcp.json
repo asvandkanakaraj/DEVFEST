@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "motionsites": {
+      "type": "http",
+      "url": "https://studio.motionsites.ai/api/mcp"
+    },
+    "shadcn": {
+      "command": "npx",
+      "args": [
+        "shadcn@latest",
+        "mcp"
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+import { days } from "@/content/devfest";
+
+const Letters = ({ text }: { text: string }) => [...text].map((c, i) => <span key={i} data-l>{c}</span>);
+
+/** The markup the timeline plays on: a layer over the glass, moved by timeline-motion.ts. */
+export function TimelineLayer({ W, H }: { W: number; H: number }) {
+  return (
+    <div className="tl" id="timeline-layer">
+      <div className="sr-only">
+        <h2>Timeline</h2>
+        {days.map((d) => <p key={d.title}>{d.title}: {d.copy}</p>)}
+      </div>
+      <div className="tl__stage" aria-hidden>
+        <svg className="tl__svg" viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`}>
+          <clipPath id="tl-window"><rect className="tl__window" x="0" y="0" width="0" height="0" /></clipPath>
+          <g clipPath="url(#tl-window)">
+            <g className="tl__date">
+              <text className="tl__digit" data-old>2</text>
+              <text className="tl__digit" data-old>0</text>
+            </g>
+            <g className="tl__new">
+              <text className="tl__digit" data-new="2">2</text>
+              <text className="tl__digit" data-new="1">1</text>
+            </g>
+          </g>
+        </svg>
+        <i className="tl__edge" /><i className="tl__edge" />
+        <div className="tl__month"><Letters text="JANUARY" /></div>
+        {days.map((d, i) => <p key={d.title} className={`tl__copy tl__copy--${"ab"[i]}`}>{d.copy}</p>)}
+      </div>
+    </div>
+  );
+}
+
+/** The same two dates at rest, for reduced motion and browsers without WebGL. */
+export function TimelineStill() {
+  return (
+    <section className="section ink tl-still" aria-label="Timeline">
+      <div className="grid12">
+        {days.map((d) => (
+          <div key={d.title}><h2 className="display">{d.title}</h2><p className="copy">{d.copy}</p></div>
+        ))}
+      </div>
+    </section>
+  );
+}
