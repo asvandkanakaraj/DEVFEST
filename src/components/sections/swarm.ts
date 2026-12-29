@@ -6,13 +6,29 @@ const ARROW = [
   "########...", "#########..", "##########.", "######.....", "##..###....", "#...###....", ".....###...", ".....###...",
 ];
 
+/** One lit sphere, drawn once and stamped for every dot. */
+function ball(body: string, light: string, shade: string) {
+  const cv = document.createElement("canvas"), R = 16;
+  cv.width = cv.height = R * 2;
+  const c = cv.getContext("2d")!;
+  const g = c.createRadialGradient(R * 0.68, R * 0.6, R * 0.05, R, R, R);
+  g.addColorStop(0, light);
+  g.addColorStop(0.35, body);
+  g.addColorStop(0.7, body);
+  g.addColorStop(1, shade);
+  c.fillStyle = g;
+  c.arc(R, R, R - 0.5, 0, 6.2832);
+  c.fill();
+  return cv;
+}
+
 type Shape = { pts: Float32Array; pink: boolean };
 const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Share of the way out at which the blast goes off (IMPACT / OUTRO of the city). */
 const HIT = 0.95 / 3.5;
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 
-/** Square dots that hold one figure after another. `at` says which: 1.4 is 40% of the way from the second to the third. */
+/** Small spheres that hold one figure after another. `at` says which: 1.4 is 40% of the way from the second to the third. */
 export class Swarm {
   at = 0;
   /** 0: nothing yet. Then the dots fly out of the blast; 1: gathered into the first figure. */
@@ -31,11 +47,11 @@ export class Swarm {
   private time = 0;
   private last = 0;
   private raf = 0;
-  private pink: string;
+  private balls: { pink: HTMLCanvasElement; white: HTMLCanvasElement };
 
   constructor(private cv: HTMLCanvasElement, private figures: string[], private font: string) {
     this.c = cv.getContext("2d")!;
-    this.pink = getComputedStyle(document.documentElement).getPropertyValue("--pink").trim();
+    this.balls = { pink: ball(getComputedStyle(document.documentElement).getPropertyValue("--pink").trim(), "#ffd3e8", "#6d0b3b"), white: ball("#f4f4ef", "#ffffff", "#77717d") };
   }
 
   resize(W: number, H: number) {
@@ -100,9 +116,8 @@ export class Swarm {
     c.clearRect(0, 0, W, H);
     const k = Math.min(this.shapes.length - 2, Math.floor(this.at)), m = this.at - k;
     const A = this.shapes[k], B = this.shapes[k + 1];
-    const s = Math.max(2.4, this.cell * 0.36), e = 1 - Math.exp(-dt * 10);
+    const s = Math.max(4, this.cell * 0.56), e = 1 - Math.exp(-dt * 10);
     const later: number[] = [];
-    c.fillStyle = "#fff";
     for (let i = 0; i < N; i++) {
       const r1 = rnd[i * 5], r3 = rnd[i * 5 + 2];
       const t = clamp((m - r1 * 0.35) / 0.65), g = smooth(t);
@@ -130,10 +145,9 @@ export class Swarm {
       x += push[i * 2] - s / 2;
       y += push[i * 2 + 1] - s / 2;
       if (t > 0.5 ? B.pink : A.pink) later.push(x, y);
-      else c.fillRect(x, y, s, s);
+      else c.drawImage(this.balls.white, x, y, s, s);
     }
-    c.fillStyle = this.pink;
-    for (let i = 0; i < later.length; i += 2) c.fillRect(later[i], later[i + 1], s, s);
+    for (let i = 0; i < later.length; i += 2) c.drawImage(this.balls.pink, later[i], later[i + 1], s, s);
   }
 
   start() {

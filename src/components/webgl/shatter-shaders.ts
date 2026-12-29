@@ -14,7 +14,7 @@ vec2 digit(vec2 p) {
   if (uNumber < .5 || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) return vec2(70., 0.);
   return texture2D(uDigit, u).rg;
 }
-/* What lies behind the panes: slow ribbons of light in the dark. blur is in px, so frosted glass
+/* The light the panes hold: slow ribbons, seen only through the glass; the room itself is black. blur is in px, so frosted glass
  * can look it up softly without a second pass. */
 vec3 beyond(vec2 p, float blur) {
   vec3 c = uInk;
@@ -40,7 +40,7 @@ void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }
 /* What shows in the gaps between the shards: ink, and the number itself. */
 export const backFrag = /* glsl */ `
 ${common}
-void main() { gl_FragColor = vec4(mix(beyond(screen(), 0.), uPink, digit(screen()).y), 1.); }
+void main() { gl_FragColor = vec4(mix(uInk, uPink, digit(screen()).y), 1.); }
 `;
 
 export const shardVert = /* glsl */ `
@@ -124,7 +124,7 @@ vec3 pane(vec2 s, vec2 b, float D, vec2 n) {
   vec2 off = -n * bend * 34. * px - b * uScale * .07 + uTilt.xy * vec2(90., -90.);
   float soft = mix(15., 1.5, smoothstep(.0, .5, e));
   vec3 col = vec3(beyond(s + off * .84, soft).r, beyond(s + off, soft).g, beyond(s + off * 1.18, soft).b);
-  col = col * .9 + vec3(.05, .045, .056);
+  col = mix(uInk, col, .6) + vec3(.05, .045, .056);
   /* thickness: the light dips before the edge */
   col *= 1. - .42 * smoothstep(.0, .35, e) * (1. - smoothstep(.45, .95, e));
   /* a window's soft reflection across the upper left, sliding as the pane turns */

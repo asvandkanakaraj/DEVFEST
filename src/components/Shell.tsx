@@ -22,7 +22,7 @@ export function Shell() {
     const lenis = new Lenis({
       anchors: glide, lerp: 0.11,
       virtualScroll: ({ event }) => {
-        if (!acts.busy || event.type.includes("touch") || event.ctrlKey) return true;
+        if (event.type.includes("touch") || event.ctrlKey || !acts.blocks(event.timeStamp)) return true;
         if (event.cancelable) event.preventDefault();
         return false;
       },

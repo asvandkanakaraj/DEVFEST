@@ -6,6 +6,9 @@ export const STEP = 0.7;
 /** A scroll this long (in screens) is enough to set the next move off. */
 const NUDGE = 0.06;
 
+/** A gap this long between two turns of the wheel (ms) makes the second a new scroll. */
+const PAUSE = 260;
+
 /** A resting place of an act: where its playhead stands, and the seconds the move there takes. */
 export type Stop = { u: number; sec: number };
 export type Act = { el: HTMLElement; stops: Stop[]; seek: (u: number) => void };
@@ -24,6 +27,9 @@ class Acts {
   private touch = false;
   private until = 0;
   private timer = 0;
+  /** At the last stop: the scroll that led here has to end before a new one may leave. */
+  private hold = false;
+  private wheel = 0;
 
   add(act: Act) {
     let t = 0;
@@ -55,15 +61,28 @@ class Acts {
     return () => {
       off();
       clearTimeout(this.timer);
+      document.documentElement.style.overflow = "";
       window.removeEventListener("touchstart", touch);
       window.removeEventListener("wheel", wheel);
       window.removeEventListener("resize", size);
     };
   }
 
-  /** A move is playing: scrolling has to wait. */
-  get busy() {
+  /** A move is playing. */
+  private get busy() {
     return performance.now() < this.until;
+  }
+
+  /**
+   * Asked for every turn of the wheel: true if it must not move the page. `when` is the time of the
+   * event itself, so a slow frame does not look like a pause.
+   */
+  blocks(when: number) {
+    const pause = when - this.wheel;
+    this.wheel = when;
+    if (this.busy) return true;
+    if (pause > PAUSE) this.hold = false;
+    return this.hold;
   }
 
   /** Goes straight to stop `k` of the act on `el`. */
@@ -106,6 +125,8 @@ class Acts {
       return;
     }
     if (this.beyond(y)) {
+      // a long swipe can run past the last stop before its move was seen
+      if (this.at !== last && this.touch) return this.go(last, y);
       if (this.at !== last) this.show((this.at = last), 0.5);
       this.free = true;
       return;
@@ -119,7 +140,7 @@ class Acts {
     const here = ps[this.at], d = y - here.y;
     const next = ps[this.at + 1], prev = ps[this.at - 1];
     if (this.touch) {
-      if (next && d > (next.y - here.y) * 0.6) this.go(this.nearest(y));
+      if (next && d > (next.y - here.y) * 0.6) this.go(this.nearest(y), y);
       else if (prev && -d > (here.y - prev.y) * 0.6) this.go(this.nearest(y));
       return;
     }
@@ -128,18 +149,38 @@ class Acts {
     else if (prev && d < -vh * NUDGE) this.go(this.at - 1);
   }
 
-  private go(i: number) {
-    const p = this.places()[i];
+  private go(i: number, from = 0) {
+    const ps = this.places(), p = ps[i], end = i === ps.length - 1;
     this.at = i;
     const sec = this.show(i);
-    if (this.touch) return;
+    if (this.touch) {
+      if (end && from) this.catch(p.y, sec);
+      return;
+    }
     const move = Math.min(1.1, Math.max(0.6, sec));
-    const wait = Math.max(sec, move) + 0.12;
+    const wait = Math.max(sec, move) + (end ? 0.5 : 0.12);
+    this.hold = end;
     this.until = performance.now() + wait * 1000;
     scroller.lenis?.scrollTo(p.y, { duration: move, easing: (t) => 1 - (1 - t) ** 3, force: true, lock: true });
     clearTimeout(this.timer);
     // the page may have been moved by keyboard or scrollbar meanwhile
-    this.timer = window.setTimeout(() => this.scrolled(), wait * 1000 + 20);
+    this.timer = window.setTimeout(() => {
+      if (Math.abs(window.scrollY - p.y) < window.innerHeight * 1.2) scroller.lenis?.scrollTo(p.y, { immediate: true, force: true });
+      else this.scrolled();
+    }, wait * 1000 + 20);
+  }
+
+  /** Touch: ends a swipe at the last stop and keeps the page there while its move plays. */
+  private catch(y: number, sec: number) {
+    const page = document.documentElement;
+    this.until = performance.now() + (sec + 0.3) * 1000;
+    page.style.overflow = "hidden";
+    window.scrollTo(0, y);
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      page.style.overflow = "";
+      window.scrollTo(0, y);
+    }, (sec + 0.3) * 1000);
   }
 
   /** Plays every act to where it stands when stop `i` is current. Returns the longest move, in seconds. */

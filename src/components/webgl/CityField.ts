@@ -254,7 +254,7 @@ const ARROW = [
   "o#######o..", "o########o.", "o#####ooooo", "o##o##o....", "o#o.o##o...", "oo..o##o...", ".....oo....",
 ];
 
-/** The column of water: blocks shot up and out of the impact. */
+/** The column of water: drops shot up and out of the impact. */
 const sprayVert = /* glsl */ `
 attribute float aSeed;
 ${shared}
@@ -265,10 +265,9 @@ void main() {
   float up = 14. + 44. * r1 * r1, out1 = (3. + 20. * r2) * (1.3 - r1);
   vec3 p = uBlast.xyz + vec3(cos(a) * out1 * t, up * t - 13. * t * t, sin(a) * out1 * t);
   float size = (.35 + 1.1 * r2 * r2) * smoothstep(0., .08, t);
-  float c = cos(t * 6. * r1 + a), s = sin(t * 6. * r1 + a);
   vec3 q = position * size;
-  q.xy = mat2(c, s, -s, c) * q.xy;
-  vC = (h1(aSeed + .9) > .45 ? uPink : uCream) * (.62 + .38 * normal.z);
+  float lit = max(dot(normal, normalize(vec3(-.45, .65, .62))), 0.);
+  vC = (h1(aSeed + .9) > .45 ? uPink : uCream) * (.3 + .75 * lit) + pow(lit, 24.) * .5;
   vec3 w = p + q;
   if (uMirror > .5) w.y = 2. * SEA - w.y;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
@@ -489,9 +488,10 @@ export class CityField {
 
     // water and light thrown up by the impact
     const sg = new THREE.InstancedBufferGeometry();
-    sg.index = box.index;
-    sg.setAttribute("position", box.getAttribute("position"));
-    sg.setAttribute("normal", box.getAttribute("normal"));
+    const drop = new THREE.SphereGeometry(0.5, 14, 10);
+    sg.index = drop.index;
+    sg.setAttribute("position", drop.getAttribute("position"));
+    sg.setAttribute("normal", drop.getAttribute("normal"));
     sg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: 420 }, (_, i) => i + 1), 1));
     sg.instanceCount = 420;
     const sm = new THREE.ShaderMaterial({ vertexShader: sprayVert, fragmentShader: "precision highp float; varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }", uniforms: this.uniforms });
@@ -505,7 +505,7 @@ export class CityField {
     veil.renderOrder = 9;
     this.scene.add(veil);
     this.dry.push(veil);
-    this.trash.push(sg, sm, vm);
+    this.trash.push(sg, sm, vm, drop);
     this.trash.push(g, mat, dg, dustMat, box, quad, cube, this.arrow, this.arrowMat);
 
     // opening: the city goes up from left to right, with the same move as a rebuild
