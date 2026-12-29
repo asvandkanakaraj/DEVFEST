@@ -5,5 +5,5 @@
   "tsx": true,
   "tailwind": { "config": "", "css": "src/app/globals.css", "baseColor": "neutral", "cssVariables": true, "prefix": "" },
   "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/ui", "lib": "@/lib", "hooks": "@/hooks" },
-  "registries": { "@react-bits": "https://reactbits.dev/r/{name}.json" }
+  "registries": { "@react-bits": "https://reactbits.dev/r/{name}.json", "@fancy": "https://fancycomponents.dev/r/{name}.json" }
 }

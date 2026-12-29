@@ -116,7 +116,7 @@ varying vec3 vN;
 varying float vLeaf, vX;
 void main() {
   vec3 n = normalize(vN);
-  float sun = .3 + .8 * max(dot(n, normalize(vec3(-.5, .75, .45))), 0.);
+  vec3 sun = vec3(.20, .24, .32) + vec3(.95, .62, .48) * max(dot(n, normalize(vec3(-.7, .5, .45))), 0.);
   vec3 col;
   if (vLeaf > 3.5) col = vec3(.42, .26, .12);
   else if (vLeaf > 1.5) {
@@ -124,7 +124,7 @@ void main() {
     col = mix(vec3(.05, .36, .19), vec3(.33, .66, .22), s);
     col = mix(col, vec3(.72, .72, .26), smoothstep(.72, 1., s) * .5);
     col *= .85 + .3 * fract(sin(floor(vX * 3.) * 12.9) * 437.5);
-  } else col = mix(vec3(.47, .32, .2), vec3(.66, .5, .34), step(.5, fract(vLeaf * 11.)));
+  } else col = mix(vec3(.47, .32, .2), vec3(.66, .5, .34), smoothstep(.2, .8, abs(fract(vLeaf * 11.) - .5) * 2.) * .6);
   col = col * sun + uPink * .12 * max(n.x, 0.);
   gl_FragColor = vec4(col, 1.);
 }

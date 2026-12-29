@@ -2,12 +2,13 @@ import * as THREE from "three";
 import { noise1 } from "@/lib/voronoi";
 import { SEA, bridge, bridgeFrag, bridgeVert, seaFrag, seaVert } from "./bay";
 import { palmFrag, palmVert, palms } from "./palm";
+import { buildCity, cityFrag, type Tower } from "./towers";
 
 /*
- * The hero skyline. Every tower is a hollow stack of blocks in one instanced mesh. A tower's whole
+ * The hero skyline. Every tower is a shell of wall pieces, all in one mesh. A tower's whole
  * life is a function of one clock, `t`, the seconds since it was hit; the vertex shader places each
- * block from it, so any number of towers can fall at once.
- *   0            the cursor lands: blocks near the hit fly out
+ * piece from it, so any number of towers can fall at once.
+ *   0            the cursor lands: pieces near the hit fly out
  *   T_FALL       the base gives way and the floors drop into a heap
  *   fall + 2 s   the heap clears and the tower goes back up, floor by floor
  */
@@ -16,7 +17,6 @@ const GRAVITY = 17;
 const WAIT = 2;
 const CLEAR = 0.35;
 const BUILD = 1.7;
-const FLOOR = 1.15;
 const DIVE = 0.62;
 const MAX = 26;
 const PUFFS = 90;
@@ -44,11 +44,13 @@ float fallen(float H) { return ${T_FALL.toFixed(2)} + sqrt(2. * H / ${GRAVITY.to
 `;
 
 const vert = /* glsl */ `
-attribute vec3 aPos, aSize;
-attribute vec4 aInfo; /* seed, kind, tower, unused */
+attribute vec3 aPos, aInfo; /* the middle of its piece; seed, material, tower */
+attribute vec2 aUv;
+attribute vec4 aTint;
 ${shared}
-varying vec3 vN, vL, vSize, vAt;
-varying float vKind, vHeap, vTower;
+varying vec3 vN, vW, vAt, vTint;
+varying vec2 vUv2;
+varying float vMat, vHeap, vTower;
 mat3 turn(vec3 a) {
   vec3 s = sin(a), c = cos(a);
   return mat3(c.y * c.z, c.y * s.z, -s.y, s.x * s.y * c.z - c.x * s.z, s.x * s.y * s.z + c.x * c.z, s.x * c.y, c.x * s.y * c.z + s.x * s.z, c.x * s.y * s.z - s.x * c.z, c.x * c.y);
@@ -118,100 +120,20 @@ void main() {
       spin += (r - .5) * 11. * t;
     }
   }
-  vec3 n = normal, q = position * aSize * size;
+  vec3 n = normal, q = position * size;
   if (spin != vec3(0.)) { mat3 m = turn(spin); n = m * n; q = m * q; }
   vN = n;
-  vL = position + .5;
-  vSize = aSize;
-  vKind = aInfo.y;
+  vMat = aInfo.y;
+  vUv2 = aUv;
+  vTint = aTint.rgb;
   vTower = aInfo.z;
-  vAt = aPos + position * aSize; /* where it stands, for textures that stay on the wall */
+  vAt = aPos + position; /* where it stands, for textures that stay on the wall */
   vec3 w = p + q;
+  vW = w;
   if (uMirror > .5) w.y = 2. * SEA - w.y; /* upside down, for the reflection */
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
 }
 `.replace("SEA", SEA.toFixed(2));
-
-/* Kinds. 0 punched windows, 1 vertical strips, 2 ribbon balconies, 3 plain, 4 pink, 5 dark with bright windows */
-const frag = /* glsl */ `
-precision highp float;
-uniform vec3 uCream, uPink, uInk;
-varying vec3 vN, vL, vSize, vAt;
-varying float vKind, vHeap, vTower;
-float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
-float h2(vec2 p) { p = fract(p * vec2(127.31, 311.73)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
-float vn(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y);
-}
-/* Ocean Drive: the pastels of its art deco fronts. The step keeps neighbours apart. */
-vec3 paint(float t) {
-  float k = mod(floor(t + .5) * 3., 8.);
-  if (k < .5) return vec3(1., .56, .68);   /* flamingo */
-  if (k < 1.5) return vec3(.30, .80, .78); /* turquoise */
-  if (k < 2.5) return vec3(1., .85, .50);  /* lemon */
-  if (k < 3.5) return vec3(1., .47, .36);  /* coral */
-  if (k < 4.5) return vec3(.58, .90, .70); /* mint */
-  if (k < 5.5) return vec3(.70, .58, .95); /* lavender */
-  if (k < 6.5) return vec3(.44, .72, .98); /* sky */
-  return vec3(1., .95, .88);
-}
-/* the neon on its roof line, always against the wall's own colour */
-vec3 neon(float t) {
-  float k = mod(floor(t + .5), 3.);
-  return k < .5 ? vec3(.15, .95, 1.) : k < 1.5 ? uPink : vec3(1., .62, .2);
-}
-float bar(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) - smoothstep(b - w, b + w, x); }
-void main() {
-  float up = step(.7, abs(vN.y));
-  float s = up > .5 ? 1. : abs(vN.z) > abs(vN.x) ? .9 : .6;
-  vec2 f = abs(vN.x) > abs(vN.z) ? vL.zy : vL.xy;
-  vec2 w = max(fwidth(f), 1e-4) * .8;
-  float win = 0.;
-  if (up < .5 && vHeap < .5) {
-    if (vKind < .5) win = bar(f.x, .2, .8, w.x) * bar(f.y, .22, .8, w.y);
-    else if (vKind < 1.5) win = bar(f.x, .3, .74, w.x);
-    else if (vKind < 2.5) win = bar(f.y, .34, .96, w.y);
-    else if (vKind > 4.5) win = bar(f.x, .26, .74, w.x) * bar(f.y, .28, .72, w.y);
-  }
-  bool sign1 = vKind > 3.5 && vKind < 4.5;
-  vec3 wall = sign1 ? uPink : vTower < -.5 ? vec3(.93, .84, .70) : paint(vTower);
-  /* plaster: blotches, fine grain, streaks of rain under the ledges, a seam at every floor */
-  vec2 q = up > .5 ? vAt.xz : vec2(abs(vN.x) > abs(vN.z) ? vAt.z : vAt.x, vAt.y);
-  float seed = max(vTower, 0.) * 13.7;
-  float fine = smoothstep(.5, .1, max(fwidth(q.x), fwidth(q.y)) * 2.);
-  float tex = (vn(q * .55 + seed) - .5) * .2 + (vn(q * 3.1 + seed) - .5) * .13 + (vn(q * 9. + seed) - .5) * .16 * fine;
-  if (up < .5 && !sign1) {
-    tex -= smoothstep(.5, .95, vn(vec2(q.x * 3.4 + seed, q.y * .16))) * .2;
-    tex -= (1. - smoothstep(0., .05 + w.y, vL.y)) * .16;
-    /* some towers are brick */
-    if (vTower > -.5 && h1(vTower + 8.1) > .55) {
-      vec2 b = q * vec2(2.6, 5.2);
-      b.x += .5 * mod(floor(b.y), 2.);
-      vec2 g = min(fract(b), 1. - fract(b));
-      tex -= (1. - smoothstep(.03, .14, min(g.x * 2., g.y))) * .17 * fine;
-    }
-    s *= mix(.72, 1.04, smoothstep(0., 9., vAt.y)); /* darker toward the street */
-  }
-  wall *= 1. + tex * (sign1 ? .35 : 1.);
-  vec3 col = mix(uInk, wall, s);
-  vec3 pane = vec3(.03, .075, .13), warm = vec3(1., .80, .42), glow = neon(vTower);
-  /* here and there someone is still up */
-  vec2 room = floor(vAt.xy + vAt.z + .5);
-  float luck = h2(room + seed), on = step(.8, luck);
-  vec3 lamp = luck > .95 ? uPink : luck > .91 ? vec3(.3, .9, 1.) : warm;
-  if (vKind > 4.5) col = mix(mix(uInk, mix(wall, vec3(.1, .3, .5), .5), .3 * s + .05) * (1. + tex), mix(wall * .8, lamp, on), win * .95);
-  else col = mix(col, mix(pane, lamp, on * step(vKind, .5) * .92), win * .95);
-  /* a neon tube along the top floor, and its light on the wall around it */
-  if (vKind > 2.5 && vKind < 3.5 && vTower > -.5 && up < .5 && vSize.x > .5) {
-    float y = vL.y - .5;
-    col += glow * .4 * exp(-abs(y) * 5.);
-    col = mix(col, mix(glow, vec3(1.), .25), bar(vL.y, .42, .58, w.y));
-  }
-  gl_FragColor = vec4(col, 1.);
-}
-`;
 
 const dustVert = /* glsl */ `
 attribute vec3 aDust; /* seed, tower, order */
@@ -226,7 +148,7 @@ void main() {
   /* most of the dust rolls out along the ground as the floors land; a little puffs from the hit */
   float puff = step(aDust.z, 14.);
   float t0 = mix(${T_FALL.toFixed(2)} + .25 + h1(s) * (down - ${T_FALL.toFixed(2)}), h1(s) * .12, puff);
-  float life = mix(1.5 + h1(s + 2.) * 1.3, .7, puff);
+  float life = mix(1.3 + h1(s + 2.) * 1., .7, puff);
   float t = hit.w - t0;
   float k = t / life;
   vec3 p = vec3(-99.);
@@ -236,7 +158,7 @@ void main() {
     float r = base.w * .7 + out1 * (2.6 + h1(s + 4.) * 6.);
     p = vec3(base.x + cos(a) * r, .4 + h1(s + 6.) * (.8 + 5.2 * out1 * k), base.y + abs(sin(a)) * r + base.w);
     if (puff > .5) p = hit.xyz + vec3(cos(a), sin(a), .7) * out1 * (1. + 2.2 * h1(s + 4.));
-    size = (.8 + 1.7 * h1(s + 7.)) * (.4 + .9 * sqrt(k)) * mix(1., .6, puff);
+    size = 2.5 * (.8 + 1.7 * h1(s + 7.)) * (.4 + .9 * sqrt(k)) * mix(1., .6, puff);
   }
   vA = 1. - k * k;
   vS = h1(s + 8.);
@@ -246,20 +168,24 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }
 `;
-/* Pixel dust: square puffs that thin out through an ordered dither, never by blurring */
+/* Dust: soft, ragged puffs, lit from above */
 const dustFrag = /* glsl */ `
 precision highp float;
 uniform vec3 uCream, uInk;
 varying vec2 vQ;
 varying float vA, vS;
-float bayer(vec2 p) {
-  p = mod(floor(p), 4.);
-  float a = mod(p.x, 2.), b = mod(p.y, 2.), c = floor(p.x / 2.), d = floor(p.y / 2.);
-  return (4. * mod(2. * a + 3. * b, 4.) + mod(2. * c + 3. * d, 4.) + .5) / 16.;
+float h2(vec2 p) { p = fract(p * vec2(127.31, 311.73)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y);
 }
 void main() {
-  if (vA < bayer(gl_FragCoord.xy / 3.)) discard;
-  gl_FragColor = vec4(mix(uInk, uCream, .42 + .34 * vS), 1.);
+  vec2 p = vQ - .5;
+  float rag = vn(vQ * 4. + vS * 40.) * .6 + vn(vQ * 9. + vS * 70.) * .4;
+  float a = smoothstep(.5, .1, length(p) + (rag - .5) * .34) * vA * .62;
+  vec3 col = mix(vec3(.30, .25, .25), vec3(.80, .68, .60), clamp(.45 + p.y + (rag - .5) * .8, 0., 1.));
+  gl_FragColor = vec4(col, a);
 }
 `;
 
@@ -313,20 +239,7 @@ void main() {
 }
 `;
 
-type Tier = { w: number; d: number; from: number; floors: number };
-type Tower = { x: number; z: number; tiers: Tier[]; H: number; kind: number; boxes: THREE.Box3[]; t: number; pending: boolean };
 type Strike = { mesh: THREE.Mesh; tower: number; hit: THREE.Vector3; at: THREE.Vector3; from: THREE.Vector3; t: number };
-
-/** x, z, width, depth, floors, kind, top (0 flat, 1 stepped, 2 stepped with spire, 3 pink sign) */
-const PLAN: number[][] = [
-  // the near shore, under the text; the bay and its bridge open up beside it
-  [-46, -8, 5, 4, 6, 1, 0], [-40, -4, 5, 4, 4, 0, 0], [-35, -9, 4, 4, 6, 5, 0], [-30.5, -3, 4, 4, 4, 2, 0], [-26, -8, 4, 4, 5, 0, 0], [-22, -3, 4, 4, 3, 1, 0],
-  // the climb
-  [-3, -8, 4, 4, 9, 0, 1], [2, -3, 4, 4, 7, 2, 3], [6, -10, 4, 4, 13, 5, 0], [9.5, -4, 5, 4, 11, 1, 1],
-  // downtown
-  [14, -11, 5, 5, 20, 0, 2], [15, 0, 4, 4, 8, 2, 0], [20, -5, 5, 4, 16, 1, 2], [21, -15, 6, 4, 25, 5, 0], [25, 1, 5, 4, 10, 2, 3],
-  [26, -10, 5, 5, 22, 2, 1], [31, -4, 5, 4, 18, 0, 2], [33, -14, 5, 4, 26, 1, 0], [37, 0, 5, 4, 12, 2, 0], [39, -9, 5, 5, 22, 5, 0], [45, -4, 5, 4, 16, 0, 1],
-];
 
 export class CityField {
   /** Seconds into the way out, 0 to OUTRO. Set by the scroll. */
@@ -366,63 +279,9 @@ export class CityField {
     const ink = col("--ink");
     this.renderer.setClearColor(new THREE.Color().setRGB(ink.x, ink.y, ink.z, THREE.SRGBColorSpace));
 
-    const pos: number[] = [], size: number[] = [], info: number[] = [];
-    let n = 0;
-    const block = (x: number, y: number, z: number, w: number, h: number, d: number, kind: number, tower: number) => {
-      pos.push(x, y, z);
-      size.push(w, h, d);
-      info.push(noise1(n++, 61), kind, tower, 0);
-    };
-    // two quays with open water between them
-    block(-70, -0.6, -8, 101, 1.2, 28, 3, -1);
-    block(66, -0.6, -8, 144, 1.2, 28, 3, -1);
-
-    PLAN.forEach(([x, z, w, d, floors, kind, top], i) => {
-      const tiers: Tier[] = [{ w, d, from: 0, floors }];
-      if (top === 1 || top === 2) {
-        tiers.push({ w: w - 2, d: d - 2, from: floors, floors: 2 + (i % 2) });
-        if (w > 4) tiers.push({ w: 1, d: 1, from: floors + 2 + (i % 2), floors: 2 });
-      }
-      let H = 0;
-      const boxes = tiers.map((t) => {
-        const y0 = t.from * FLOOR, y1 = y0 + t.floors * FLOOR;
-        for (let f = 0; f < t.floors; f++)
-          for (let a = 0; a < t.w; a++)
-            for (let b = 0; b < t.d; b++) {
-              const edge = a === 0 || b === 0 || a === t.w - 1 || b === t.d - 1;
-              if (!edge && f < t.floors - 1) continue;
-              const roof = f === t.floors - 1;
-              // balcony slabs stand slightly proud of the wall
-              const out = kind === 2 && f % 2 === 0 ? 0.16 : 0;
-              block(x + a - (t.w - 1) / 2, y0 + (f + 0.5) * FLOOR, z + b - (t.d - 1) / 2, 1 + out, FLOOR, 1 + out, roof && kind !== 5 ? 3 : kind, i);
-            }
-        H = Math.max(H, y1);
-        return new THREE.Box3(new THREE.Vector3(x - t.w / 2, y0, z - t.d / 2), new THREE.Vector3(x + t.w / 2, y1, z + t.d / 2));
-      });
-      if (top === 2) {
-        block(x, H + 1.6, z, 0.22, 3.2, 0.22, 3, i);
-        block(x, H + 3.4, z, 0.5, 0.5, 0.5, 4, i);
-        H += 3.6;
-      }
-      if (top === 3) {
-        // a rooftop sign: a row of pink pixels on two posts
-        block(x - 1.4, H + 0.5, z + d / 2 - 0.6, 0.18, 1, 0.18, 3, i);
-        block(x + 1.4, H + 0.5, z + d / 2 - 0.6, 0.18, 1, 0.18, 3, i);
-        for (let a = 0; a < 5; a++) for (let b = 0; b < 2; b++) block(x + (a - 2) * 0.84, H + 1.4 + b * 0.84, z + d / 2 - 0.6, 0.76, 0.76, 0.4, 4, i);
-        H += 2.6;
-      }
-      this.towers.push({ x, z, tiers, H, kind, boxes, t: -1, pending: false });
-    });
-
+    const { geometry: g, towers } = buildCity();
+    this.towers = towers;
     const box = new THREE.BoxGeometry(1, 1, 1);
-    const g = new THREE.InstancedBufferGeometry();
-    g.index = box.index;
-    g.setAttribute("position", box.getAttribute("position"));
-    g.setAttribute("normal", box.getAttribute("normal"));
-    g.setAttribute("aPos", new THREE.InstancedBufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute("aSize", new THREE.InstancedBufferAttribute(new Float32Array(size), 3));
-    g.setAttribute("aInfo", new THREE.InstancedBufferAttribute(new Float32Array(info), 4));
-    g.instanceCount = info.length / 4;
 
     const at = (i: number) => this.towers[i];
     this.uniforms = {
@@ -430,14 +289,14 @@ export class CityField {
       uMid: { value: new THREE.Vector2(0.5, 0.5) }, uFlash: { value: 0 }, uClose: { value: 0 },
       uRefl: { value: this.mirror.texture }, uRes: { value: new THREE.Vector2(1, 1) },
       uHit: { value: Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 0, -1)) },
-      uBase: { value: Array.from({ length: MAX }, (_, i) => (at(i) ? new THREE.Vector4(at(i).x, at(i).z, at(i).H, at(i).tiers[0].w / 2) : new THREE.Vector4(0, 0, 1, 1))) },
+      uBase: { value: Array.from({ length: MAX }, (_, i) => (at(i) ? new THREE.Vector4(at(i).x, at(i).z, at(i).H, at(i).half) : new THREE.Vector4(0, 0, 1, 1))) },
     };
-    const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: this.uniforms, side: THREE.DoubleSide });
+    const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: cityFrag, uniforms: this.uniforms, side: THREE.DoubleSide });
     const city = new THREE.Mesh(g, mat);
     city.frustumCulled = false;
     this.scene.add(city);
 
-    // the bay: smooth, unlike the city
+    // the bay
     const span = bridge();
     ([[span.steel, 0], [span.lamps, 1]] as const).forEach(([geo, lamp]) => {
       const m = new THREE.ShaderMaterial({ vertexShader: bridgeVert, fragmentShader: bridgeFrag, side: THREE.DoubleSide, uniforms: { ...this.uniforms, uLamp: { value: lamp } } });
@@ -469,7 +328,7 @@ export class CityField {
     });
     dg.setAttribute("aDust", new THREE.InstancedBufferAttribute(new Float32Array(dust), 3));
     dg.instanceCount = dust.length / 3;
-    const dustMat = new THREE.ShaderMaterial({ vertexShader: dustVert, fragmentShader: dustFrag, uniforms: this.uniforms });
+    const dustMat = new THREE.ShaderMaterial({ vertexShader: dustVert, fragmentShader: dustFrag, uniforms: this.uniforms, transparent: true, depthWrite: false });
     const cloud = new THREE.Mesh(dg, dustMat);
     cloud.frustumCulled = false;
     this.scene.add(cloud);
@@ -521,12 +380,17 @@ export class CityField {
     this.scene.add(veil);
     this.dry.push(veil);
     this.trash.push(sg, sm, vm, drop);
-    this.trash.push(g, mat, dg, dustMat, box, quad, cube, this.arrow, this.arrowMat);
+    this.trash.push(...towers.map((t) => t.solid.geometry), g, mat, dg, dustMat, box, quad, cube, this.arrow, this.arrowMat);
 
     // opening: the city goes up from left to right, with the same move as a rebuild
     this.towers.forEach((t, i) => {
-      t.t = fallTime(t.H) + WAIT + CLEAR - 0.25 - (t.x + 46) * 0.009 - noise1(i, 5) * 0.25;
+      t.t = fallTime(t.H) + WAIT + CLEAR + 0.02 + (46 - t.x) * 0.008 + noise1(i, 5) * 0.2;
     });
+  }
+
+  /** Builds the shaders without holding up the page. */
+  warm() {
+    return this.renderer.compileAsync(this.scene, this.camera);
   }
 
   resize(W: number, H: number) {
@@ -607,15 +471,11 @@ export class CityField {
   /** The standing tower under a point of the view (-1 to 1), and exactly where the point meets it. */
   private pick(x: number, y: number) {
     this.ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
-    const p = new THREE.Vector3();
     let best: { tower: number; hit: THREE.Vector3; at: THREE.Vector3; d: number } | null = null;
     this.towers.forEach((t, i) => {
       if (t.t >= 0 || t.pending) return;
-      t.boxes.forEach((b) => {
-        if (!this.ray.ray.intersectBox(b, p)) return;
-        const d = p.distanceTo(this.ray.ray.origin);
-        if (!best || d < best.d) best = { tower: i, hit: p.clone(), at: new THREE.Vector3(), d };
-      });
+      const [h] = this.ray.intersectObject(t.solid);
+      if (h && (!best || h.distance < best.d)) best = { tower: i, hit: h.point.clone(), at: new THREE.Vector3(), d: h.distance };
     });
     return best as { tower: number; hit: THREE.Vector3; at: THREE.Vector3; d: number } | null;
   }

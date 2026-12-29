@@ -53,8 +53,9 @@ function join(parts: THREE.BufferGeometry[]) {
 export const bridgeVert = /* glsl */ `
 uniform float uMirror;
 uniform vec4 uBlast;
-varying vec3 vN;
+varying vec3 vN, vP;
 void main() {
+  vP = position;
   vec3 w = position;
   /* the wave breaks it into lengths, which drop one after another */
   float part = floor(position.x / 3.), h = fract(sin(part * 91.3) * 4745.5);
@@ -69,10 +70,13 @@ export const bridgeFrag = /* glsl */ `
 precision highp float;
 uniform vec3 uCream, uPink, uInk;
 uniform float uLamp;
-varying vec3 vN;
+varying vec3 vN, vP;
 void main() {
-  float s = .5 + .22 * vN.z + .16 * vN.y;
-  gl_FragColor = vec4(uLamp > .5 ? uPink : mix(uInk, uCream, s * .78), 1.);
+  /* painted steel at dusk: pink light from the left, blue from the right, floodlit from the deck */
+  float glow = exp(-abs(vP.y - 2.6) * .28);
+  vec3 c = vec3(.055, .065, .11) + vec3(.62, .30, .27) * max(dot(vN, normalize(vec3(-.8, .3, .5))), 0.) + vec3(.08, .14, .30) * max(vN.x, 0.);
+  c += vec3(.95, .52, .30) * glow * .42 * (.55 + .45 * abs(vN.z));
+  gl_FragColor = vec4(uLamp > .5 ? mix(uPink, vec3(1.), .25) : c, 1.);
 }
 `;
 

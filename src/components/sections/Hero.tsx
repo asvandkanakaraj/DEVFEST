@@ -73,9 +73,11 @@ export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
     const leave = () => {
       if (field.current) field.current.pointer = null;
     };
-    import("@/components/webgl/CityField").then((m) => {
+    import("@/components/webgl/CityField").then(async (m) => {
       if (gone) return;
       const f = new m.CityField(cv);
+      await f.warm();
+      if (gone) return f.dispose();
       field.current = f;
       ro = new ResizeObserver(() => {
         f.resize(el.clientWidth, el.clientHeight);
