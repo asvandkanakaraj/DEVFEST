@@ -114,7 +114,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy / uRes + vec2(side * .035, slope * .06) * calm;
   vec3 refl = texture2D(uRefl, uv).rgb;
   float near = smoothstep(150., 40., far);
-  vec3 col = mix(uInk, uCream, .045 + .1 * h * near);
+  vec3 col = mix(uInk, vec3(.12, .62, .72), .07 + .2 * h * near);
   col = mix(col, refl, .5);
   /* light on the crests */
   float crest = smoothstep(.1, .34, slope) * smoothstep(.42, .66, h);

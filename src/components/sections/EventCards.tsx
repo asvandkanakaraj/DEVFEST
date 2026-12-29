@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { EventArt } from "@/components/art/EventArt";
+import { Arrow } from "@/components/ui/Cta";
 import { openEvent } from "@/components/ui/EventDialog";
 import { FitWords } from "@/components/ui/FitWords";
 import PixelTransition from "@/components/ui/PixelTransition";
@@ -19,18 +20,19 @@ function Card({ e, i, onFocus, onHover }: { e: FestEvent; i: number } & Hooks) {
     <li className="ecard" data-on={on} style={{ "--i": i } as React.CSSProperties}>
       <div className="ecard__in" inert>
         <PixelTransition
-          className="ecard__flip" aspectRatio="auto" active={on} gridSize={12} pixelColor="var(--pink)" pattern="ripple" randomness={0.4} animationStepDuration={0.2}
+          className="ecard__flip" aspectRatio="auto" active={on} gridSize={12} pixelColor="var(--white)" pattern="ripple" randomness={0.4} animationStepDuration={0.2}
           firstContent={
             <div className="ecard__front">
               <EventArt index={i} weight={5} />
               <span className="ecard__name">{e.name}</span>
               {e.kind === "Workshop" && <span className="tag">Workshop</span>}
+              <span className="ecard__go"><Arrow /></span>
             </div>
           }
           secondContent={
             <div className="ecard__back">
               <FitWords text={e.tagline} className="ecard__fit" />
-              <span className="ecard__foot">{e.name}</span>
+              <span className="ecard__foot">View event <Arrow /></span>
             </div>
           }
         />

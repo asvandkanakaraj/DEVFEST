@@ -1,4 +1,5 @@
 import { noise1 } from "@/lib/voronoi";
+import { makeDust } from "./dust";
 
 /** The cursor from the logo. */
 const ARROW = [
@@ -6,21 +7,8 @@ const ARROW = [
   "########...", "#########..", "##########.", "######.....", "##..###....", "#...###....", ".....###...", ".....###...",
 ];
 
-/** One lit sphere, drawn once and stamped for every dot. */
-function ball(body: string, light: string, shade: string) {
-  const cv = document.createElement("canvas"), R = 16;
-  cv.width = cv.height = R * 2;
-  const c = cv.getContext("2d")!;
-  const g = c.createRadialGradient(R * 0.68, R * 0.6, R * 0.05, R, R, R);
-  g.addColorStop(0, light);
-  g.addColorStop(0.35, body);
-  g.addColorStop(0.7, body);
-  g.addColorStop(1, shade);
-  c.fillStyle = g;
-  c.arc(R, R, R - 0.5, 0, 6.2832);
-  c.fill();
-  return cv;
-}
+/** Grains differ in brightness, in these steps. */
+const DIM = [0.6, 0.8, 1, 1];
 
 type Shape = { pts: Float32Array; pink: boolean };
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -28,7 +16,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const HIT = 0.95 / 3.5;
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 
-/** Small spheres that hold one figure after another. `at` says which: 1.4 is 40% of the way from the second to the third. */
+/** Fine dust that holds one figure after another. `at` says which: 1.4 is 40% of the way from the second to the third. */
 export class Swarm {
   at = 0;
   /** 0: nothing yet. Then the dots fly out of the blast; 1: gathered into the first figure. */
@@ -36,7 +24,8 @@ export class Swarm {
   /** Where the blast is, as shares of the view. */
   centre = { x: 0.4, y: 0.7 };
   pointer: { x: number; y: number } | null = null;
-  private c: CanvasRenderingContext2D;
+  private dust: ReturnType<typeof makeDust>;
+  private out = new Float32Array(0);
   private shapes: Shape[] = [];
   private N = 0;
   private cell = 8;
@@ -47,11 +36,9 @@ export class Swarm {
   private time = 0;
   private last = 0;
   private raf = 0;
-  private balls: { pink: HTMLCanvasElement; white: HTMLCanvasElement };
 
   constructor(private cv: HTMLCanvasElement, private figures: string[], private font: string) {
-    this.c = cv.getContext("2d")!;
-    this.balls = { pink: ball(getComputedStyle(document.documentElement).getPropertyValue("--pink").trim(), "#ffd3e8", "#6d0b3b"), white: ball("#f4f4ef", "#ffffff", "#77717d") };
+    this.dust = makeDust(cv, getComputedStyle(document.documentElement).getPropertyValue("--pink").trim());
   }
 
   resize(W: number, H: number) {
@@ -60,15 +47,16 @@ export class Swarm {
     this.H = H;
     this.cv.width = Math.round(W * d);
     this.cv.height = Math.round(H * d);
-    this.c.setTransform(d, 0, 0, d, 0, 0);
+    this.dust.resize(W, H, d);
     const small = W < 700;
-    this.N = small ? 480 : 820;
+    this.N = !this.dust.fast ? 1500 : small ? 4500 : 10000;
     const boxW = small ? W * 0.86 : W * 0.66, boxH = H * (small ? 0.3 : 0.42), cy = H * (small ? 0.32 : 0.34);
-    this.cell = small ? 8 : Math.max(9, Math.min(W / 118, H / 66));
+    this.cell = small ? 2.2 : Math.max(2.4, Math.min(W / 560, H / 320));
     this.shapes = [this.arrow(W / 2, cy, boxH), ...this.figures.map((t, i) => this.text(t, W / 2, cy, boxW, boxH, i % 2 === 1))];
     if (this.rnd.length !== this.N * 5) {
       this.rnd = Float32Array.from({ length: this.N * 5 }, (_, i) => noise1(i, 131));
       this.push = new Float32Array(this.N * 2);
+      this.out = new Float32Array(this.N * 4);
     }
     this.draw(0);
   }
@@ -79,6 +67,8 @@ export class Swarm {
     // a fixed shuffle, so neighbours do not travel together
     const order = places.map((_, i) => i).sort((a, b) => noise1(a, 57) - noise1(b, 57));
     for (let i = 0; i < this.N; i++) pts.set(places[order[Math.floor((i / this.N) * places.length)]], i * 2);
+    // off the grid, so it reads as dust and not as a screen
+    for (let i = 0; i < pts.length; i++) pts[i] += (noise1(i, 58) - 0.5) * this.cell * 1.5;
     return { pts, pink };
   }
   private arrow(cx: number, cy: number, h: number) {
@@ -110,14 +100,13 @@ export class Swarm {
   }
 
   private draw(dt: number) {
-    const { c, W, H, N, rnd, push } = this;
+    const { W, H, N, rnd, push, out } = this;
     if (!this.shapes.length) return;
     this.time += dt;
-    c.clearRect(0, 0, W, H);
     const k = Math.min(this.shapes.length - 2, Math.floor(this.at)), m = this.at - k;
     const A = this.shapes[k], B = this.shapes[k + 1];
-    const s = Math.max(4, this.cell * 0.56), e = 1 - Math.exp(-dt * 10);
-    const later: number[] = [];
+    const s = 2.1, e = 1 - Math.exp(-dt * 10);
+    let n = 0;
     for (let i = 0; i < N; i++) {
       const r1 = rnd[i * 5], r3 = rnd[i * 5 + 2];
       const t = clamp((m - r1 * 0.35) / 0.65), g = smooth(t);
@@ -142,12 +131,15 @@ export class Swarm {
       }
       push[i * 2] += (ox - push[i * 2]) * e;
       push[i * 2 + 1] += (oy - push[i * 2 + 1]) * e;
-      x += push[i * 2] - s / 2;
-      y += push[i * 2 + 1] - s / 2;
-      if (t > 0.5 ? B.pink : A.pink) later.push(x, y);
-      else c.drawImage(this.balls.white, x, y, s, s);
+      x += push[i * 2];
+      y += push[i * 2 + 1];
+      out[n * 4] = x;
+      out[n * 4 + 1] = y;
+      out[n * 4 + 2] = DIM[i & 3];
+      out[n * 4 + 3] = (t > 0.5 ? B.pink : A.pink) ? 1 : 0;
+      n++;
     }
-    for (let i = 0; i < later.length; i += 2) c.drawImage(this.balls.pink, later[i], later[i + 1], s, s);
+    this.dust.draw(out, n, s);
   }
 
   start() {
@@ -164,5 +156,9 @@ export class Swarm {
   stop() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+  }
+  dispose() {
+    this.stop();
+    this.dust.dispose();
   }
 }

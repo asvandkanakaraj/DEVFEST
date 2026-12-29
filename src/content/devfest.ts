@@ -10,6 +10,8 @@ export type FestEvent = {
   team?: string;
   prize?: string;
   rules?: string[];
+  /* Registration page of this event. Without it the button does what the main button does. */
+  register?: string;
 };
 
 const instagram = "https://www.instagram.com/devsrec/";

@@ -16,6 +16,8 @@ export function Numbers({ ref }: { ref: Ref<NumbersHandle> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const swarm = useRef<Swarm | null>(null);
   const words = useRef<HTMLElement[]>([]);
+  const playing = useRef(false);
+  const seen = useRef(true);
   const letters = useRef<gsap.core.Tween | null>(null);
   const reduced = useReducedMotion();
 
@@ -37,7 +39,8 @@ export function Numbers({ ref }: { ref: Ref<NumbersHandle> }) {
         s.at = Math.max(0, u - 1);
         s.burst = Math.min(1, u);
         if (centre) s.centre = centre;
-        if (u > 0) s.start();
+        playing.current = u > 0;
+        if (u > 0 && seen.current) s.start();
         else s.stop();
       }
       say(u);
@@ -56,6 +59,12 @@ export function Numbers({ ref }: { ref: Ref<NumbersHandle> }) {
     let gone = false;
     const ro = new ResizeObserver(() => !gone && s.resize(el.clientWidth, el.clientHeight));
     document.fonts.load(`40px ${font}`).finally(() => ro.observe(el));
+    const io = new IntersectionObserver(([e]) => {
+      seen.current = e.isIntersecting;
+      if (seen.current && playing.current) s.start();
+      else s.stop();
+    });
+    io.observe(el.parentElement!);
     const move = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       s.pointer = e.pointerType === "mouse" ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
@@ -66,7 +75,8 @@ export function Numbers({ ref }: { ref: Ref<NumbersHandle> }) {
     stage.addEventListener("pointerleave", leave);
     return () => {
       gone = true;
-      s.stop();
+      s.dispose();
+      io.disconnect();
       swarm.current = null;
       ro.disconnect();
       letters.current?.revert();

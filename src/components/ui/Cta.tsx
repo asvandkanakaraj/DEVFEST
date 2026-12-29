@@ -9,12 +9,12 @@ export function Arrow() {
   );
 }
 
-/** The one main action of the page. */
-export function Cta() {
+/** The one main action of the page. `href`: an event's own registration page. */
+export function Cta({ href }: { href?: string }) {
   return (
     <Magnet padding={50} magnetStrength={4}>
-      <a className="btn" href={cta.href} target="_blank" rel="noopener noreferrer">
-        {cta.label}
+      <a className="btn" href={href ?? cta.href} target="_blank" rel="noopener noreferrer">
+        {href ? "Register now" : cta.label}
         <Arrow />
       </a>
     </Magnet>

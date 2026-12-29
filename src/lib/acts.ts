@@ -9,6 +9,15 @@ const NUDGE = 0.06;
 /** A gap this long between two turns of the wheel (ms) makes the second a new scroll. */
 const PAUSE = 260;
 
+/** A hand that scrolls at this speed (px a second) gets the normal pace. */
+const NORMAL = 800;
+/** Pace for a scrolling speed: a wide middle is normal, the ends are calm and quick. */
+function paceOf(v: number) {
+  if (v < 450) return 0.55 + 0.45 * Math.max(0, (v - 120) / 330);
+  if (v < 1700) return 1;
+  return 1 + 1.6 * Math.min(1, (v - 1700) / 4300);
+}
+
 /** A resting place of an act: where its playhead stands, and the seconds the move there takes. */
 export type Stop = { u: number; sec: number };
 export type Act = { el: HTMLElement; stops: Stop[]; seek: (u: number) => void };
@@ -16,17 +25,21 @@ type Live = Act & { head: { t: number }; end: number[]; tween?: gsap.core.Tween 
 type Place = { act: Live; k: number; y: number };
 
 /**
- * Scrolling here only says "next" or "back". A small scroll starts the move to the next stop, and the
- * move always plays at its own speed; the page glides along and further scrolling waits until it is
- * done. On touch screens the page keeps its native scroll, and the moves follow at their own speed.
+ * Scrolling here only says "next" or "back". A small scroll starts the move to the next stop; the page
+ * glides along and further scrolling waits until it is done, but it does set the pace: a hurried hand
+ * plays the move faster, a slow one slower, anything in between at its normal speed. On touch screens
+ * the page keeps its native scroll, and the moves follow.
  */
 class Acts {
   private acts: Live[] = [];
   private at = 0;
   private free = false;
   private touch = false;
-  private until = 0;
-  private timer = 0;
+  /** The move being played: it carries the page and ends the wait. */
+  private move?: gsap.core.Timeline;
+  /** How fast the hand scrolls, in px a second, evened out. */
+  private speed = NORMAL;
+  private seen = { y: 0, t: 0 };
   /** At the last stop: the scroll that led here has to end before a new one may leave. */
   private hold = false;
   private wheel = 0;
@@ -60,7 +73,7 @@ class Acts {
     const off = lenis.on("scroll", () => this.scrolled());
     return () => {
       off();
-      clearTimeout(this.timer);
+      this.move?.kill();
       document.documentElement.style.overflow = "";
       window.removeEventListener("touchstart", touch);
       window.removeEventListener("wheel", wheel);
@@ -70,19 +83,29 @@ class Acts {
 
   /** A move is playing. */
   private get busy() {
-    return performance.now() < this.until;
+    return !!this.move?.isActive();
   }
 
   /**
    * Asked for every turn of the wheel: true if it must not move the page. `when` is the time of the
    * event itself, so a slow frame does not look like a pause.
    */
-  blocks(when: number) {
+  blocks(when: number, delta: number) {
     const pause = when - this.wheel;
     this.wheel = when;
+    this.feel(Math.abs(delta), pause);
     if (this.busy) return true;
     if (pause > PAUSE) this.hold = false;
     return this.hold;
+  }
+
+  /** Takes in one bit of scrolling: `px` in `ms`. Quick to notice haste, slower to calm down again. */
+  private feel(px: number, ms: number) {
+    if (ms > 1200) this.speed = NORMAL;
+    else if (ms > 0) this.speed += (px / (ms / 1000) - this.speed) * (1 - Math.exp(-ms / (px / ms > this.speed / 1000 ? 130 : 480)));
+    const pace = paceOf(this.speed);
+    this.move?.timeScale(pace);
+    this.acts.forEach((a) => a.tween?.timeScale(pace));
   }
 
   /** Goes straight to stop `k` of the act on `el`. */
@@ -118,6 +141,12 @@ class Acts {
     const lenis = scroller.lenis, ps = this.places();
     if (!lenis || !ps.length || this.busy) return;
     const y = window.scrollY, vh = window.innerHeight, last = ps.length - 1;
+    if (this.touch) {
+      // swipes run about twice as fast as a wheel
+      const t = performance.now();
+      this.feel(Math.abs(y - this.seen.y) / 2, t - this.seen.t);
+      this.seen = { y, t };
+    }
     if (lenis.userData.glide) {
       const n = this.nearest(y);
       if (n !== this.at) this.show((this.at = n), 0.5);
@@ -157,30 +186,37 @@ class Acts {
       if (end && from) this.catch(p.y, sec);
       return;
     }
-    const move = Math.min(1.1, Math.max(0.6, sec));
-    const wait = Math.max(sec, move) + (end ? 0.5 : 0.12);
     this.hold = end;
-    this.until = performance.now() + wait * 1000;
-    scroller.lenis?.scrollTo(p.y, { duration: move, easing: (t) => 1 - (1 - t) ** 3, force: true, lock: true });
-    clearTimeout(this.timer);
-    // the page may have been moved by keyboard or scrollbar meanwhile
-    this.timer = window.setTimeout(() => {
-      if (Math.abs(window.scrollY - p.y) < window.innerHeight * 1.2) scroller.lenis?.scrollTo(p.y, { immediate: true, force: true });
-      else this.scrolled();
-    }, wait * 1000 + 20);
+    // moved by key or scrollbar: no hand to follow
+    if (performance.now() - this.wheel > 1200) this.speed = NORMAL;
+    const glideFor = Math.min(1.1, Math.max(0.6, sec)), from0 = window.scrollY, way = { k: 0 };
+    const to = (y: number) => scroller.lenis?.scrollTo(y, { immediate: true, force: true });
+    this.move?.kill();
+    this.move = gsap.timeline({
+      onComplete: () => {
+        // the page may have been moved by keyboard or scrollbar meanwhile
+        if (Math.abs(window.scrollY - p.y) < window.innerHeight * 1.2) to(p.y);
+        else requestAnimationFrame(() => this.scrolled());
+      },
+    });
+    this.move.to(way, { k: 1, duration: glideFor, ease: "power3.out", onUpdate: () => to(from0 + (p.y - from0) * way.k) }, 0);
+    this.move.to({}, { duration: Math.max(sec, glideFor) + (end ? 0.5 : 0.12) }, 0);
+    this.feel(0, 0);
   }
 
   /** Touch: ends a swipe at the last stop and keeps the page there while its move plays. */
   private catch(y: number, sec: number) {
     const page = document.documentElement;
-    this.until = performance.now() + (sec + 0.3) * 1000;
     page.style.overflow = "hidden";
     window.scrollTo(0, y);
-    clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => {
-      page.style.overflow = "";
-      window.scrollTo(0, y);
-    }, (sec + 0.3) * 1000);
+    this.move?.kill();
+    this.move = gsap.timeline({
+      onComplete: () => {
+        page.style.overflow = "";
+        window.scrollTo(0, y);
+      },
+    });
+    this.move.to({}, { duration: sec + 0.3 }).timeScale(paceOf(this.speed));
   }
 
   /** Plays every act to where it stands when stop `i` is current. Returns the longest move, in seconds. */
@@ -201,6 +237,7 @@ class Acts {
         return;
       }
       a.tween = gsap.to(a.head, { t: to, duration: sec, ease: "none", onUpdate: () => a.seek(this.playhead(a)) });
+      a.tween.timeScale(paceOf(this.speed));
       longest = Math.max(longest, sec);
     });
     return longest;

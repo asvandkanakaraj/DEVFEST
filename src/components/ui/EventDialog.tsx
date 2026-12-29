@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EventArt } from "@/components/art/EventArt";
+import { Cta } from "@/components/ui/Cta";
 import { events } from "@/content/devfest";
 import { scroller } from "@/lib/scroll";
 
@@ -36,7 +37,10 @@ export function EventDialog() {
         {e.details && <p className="copy">{e.details}</p>}
         {facts.length > 0 && <dl className="dialog__facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="heading">{v}</dd></div>)}</dl>}
         {e.rules && <ul className="dialog__rules">{e.rules.map((r) => <li key={r}>{r}</li>)}</ul>}
-        <button type="button" className="btn dialog__x" onClick={() => ref.current?.close()}>Close</button>
+        <div className="dialog__act">
+          <Cta href={e.register} />
+          <button type="button" className="dialog__x" onClick={() => ref.current?.close()}>Close</button>
+        </div>
       </div>
     </dialog>
   );

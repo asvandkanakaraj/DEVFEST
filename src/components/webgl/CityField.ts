@@ -145,15 +145,22 @@ float vn(vec2 p) {
   f = f * f * (3. - 2. * f);
   return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y);
 }
-/* faded plaster: every tone is mixed from the page's own cream, pink and ink */
+/* Ocean Drive: the pastels of its art deco fronts. The step keeps neighbours apart. */
 vec3 paint(float t) {
-  float k = floor(h1(t + 3.7) * 6.);
-  if (k < 1.) return uCream;
-  if (k < 2.) return mix(uCream, uPink, .3);
-  if (k < 3.) return mix(uCream, uPink, .14);
-  if (k < 4.) return mix(mix(uCream, uPink, .38), uInk, .3);
-  if (k < 5.) return mix(uCream, vec3(.78, .72, .86), .75);
-  return mix(uCream, vec3(.93, .8, .7), .8);
+  float k = mod(floor(t + .5) * 3., 8.);
+  if (k < .5) return vec3(1., .56, .68);   /* flamingo */
+  if (k < 1.5) return vec3(.30, .80, .78); /* turquoise */
+  if (k < 2.5) return vec3(1., .85, .50);  /* lemon */
+  if (k < 3.5) return vec3(1., .47, .36);  /* coral */
+  if (k < 4.5) return vec3(.58, .90, .70); /* mint */
+  if (k < 5.5) return vec3(.70, .58, .95); /* lavender */
+  if (k < 6.5) return vec3(.44, .72, .98); /* sky */
+  return vec3(1., .95, .88);
+}
+/* the neon on its roof line, always against the wall's own colour */
+vec3 neon(float t) {
+  float k = mod(floor(t + .5), 3.);
+  return k < .5 ? vec3(.15, .95, 1.) : k < 1.5 ? uPink : vec3(1., .62, .2);
 }
 float bar(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) - smoothstep(b - w, b + w, x); }
 void main() {
@@ -169,7 +176,7 @@ void main() {
     else if (vKind > 4.5) win = bar(f.x, .26, .74, w.x) * bar(f.y, .28, .72, w.y);
   }
   bool sign1 = vKind > 3.5 && vKind < 4.5;
-  vec3 wall = sign1 ? uPink : vTower < -.5 ? uCream * .97 : paint(vTower);
+  vec3 wall = sign1 ? uPink : vTower < -.5 ? vec3(.93, .84, .70) : paint(vTower);
   /* plaster: blotches, fine grain, streaks of rain under the ledges, a seam at every floor */
   vec2 q = up > .5 ? vAt.xz : vec2(abs(vN.x) > abs(vN.z) ? vAt.z : vAt.x, vAt.y);
   float seed = max(vTower, 0.) * 13.7;
@@ -189,11 +196,19 @@ void main() {
   }
   wall *= 1. + tex * (sign1 ? .35 : 1.);
   vec3 col = mix(uInk, wall, s);
+  vec3 pane = vec3(.03, .075, .13), warm = vec3(1., .80, .42), glow = neon(vTower);
   /* here and there someone is still up */
   vec2 room = floor(vAt.xy + vAt.z + .5);
-  float on = step(.9, h2(room + seed));
-  if (vKind > 4.5) col = mix(mix(uInk, wall, .15 * s + .03) * (1. + tex), mix(wall, uPink, on * .9), win * .95);
-  else col = mix(col, mix(uInk, mix(uPink, uCream, .35), on * step(vKind, .5) * .85), win * .95);
+  float luck = h2(room + seed), on = step(.8, luck);
+  vec3 lamp = luck > .95 ? uPink : luck > .91 ? vec3(.3, .9, 1.) : warm;
+  if (vKind > 4.5) col = mix(mix(uInk, mix(wall, vec3(.1, .3, .5), .5), .3 * s + .05) * (1. + tex), mix(wall * .8, lamp, on), win * .95);
+  else col = mix(col, mix(pane, lamp, on * step(vKind, .5) * .92), win * .95);
+  /* a neon tube along the top floor, and its light on the wall around it */
+  if (vKind > 2.5 && vKind < 3.5 && vTower > -.5 && up < .5 && vSize.x > .5) {
+    float y = vL.y - .5;
+    col += glow * .4 * exp(-abs(y) * 5.);
+    col = mix(col, mix(glow, vec3(1.), .25), bar(vL.y, .42, .58, w.y));
+  }
   gl_FragColor = vec4(col, 1.);
 }
 `;
@@ -264,7 +279,7 @@ void main() {
   float t = max(uBlast.w, 0.), a = h1(aSeed) * 6.2832, r1 = h1(aSeed + .3), r2 = h1(aSeed + .7);
   float up = 14. + 44. * r1 * r1, out1 = (3. + 20. * r2) * (1.3 - r1);
   vec3 p = uBlast.xyz + vec3(cos(a) * out1 * t, up * t - 13. * t * t, sin(a) * out1 * t);
-  float size = (.35 + 1.1 * r2 * r2) * smoothstep(0., .08, t);
+  float size = (.1 + .34 * r2 * r2) * smoothstep(0., .08, t);
   vec3 q = position * size;
   float lit = max(dot(normal, normalize(vec3(-.45, .65, .62))), 0.);
   vC = (h1(aSeed + .9) > .45 ? uPink : uCream) * (.3 + .75 * lit) + pow(lit, 24.) * .5;
@@ -488,12 +503,12 @@ export class CityField {
 
     // water and light thrown up by the impact
     const sg = new THREE.InstancedBufferGeometry();
-    const drop = new THREE.SphereGeometry(0.5, 14, 10);
+    const drop = new THREE.SphereGeometry(0.5, 8, 6);
     sg.index = drop.index;
     sg.setAttribute("position", drop.getAttribute("position"));
     sg.setAttribute("normal", drop.getAttribute("normal"));
-    sg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: 420 }, (_, i) => i + 1), 1));
-    sg.instanceCount = 420;
+    sg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: 1500 }, (_, i) => i + 1), 1));
+    sg.instanceCount = 1500;
     const sm = new THREE.ShaderMaterial({ vertexShader: sprayVert, fragmentShader: "precision highp float; varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }", uniforms: this.uniforms });
     this.spray = new THREE.Mesh(sg, sm);
     this.spray.frustumCulled = false;

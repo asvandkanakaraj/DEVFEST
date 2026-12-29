@@ -14,7 +14,7 @@ vec2 digit(vec2 p) {
   if (uNumber < .5 || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) return vec2(70., 0.);
   return texture2D(uDigit, u).rg;
 }
-/* The light the panes hold: slow ribbons, seen only through the glass; the room itself is black. blur is in px, so frosted glass
+/* What the polished edges of the panes catch: slow white strips of light in a black room. blur is in px, so frosted glass
  * can look it up softly without a second pass. */
 vec3 beyond(vec2 p, float blur) {
   vec3 c = uInk;
@@ -28,7 +28,7 @@ vec3 beyond(vec2 p, float blur) {
     float w = i == 1 ? 2.2 : 3.5 + 2.5 * a;
     float core = exp(-d * d / ((w + blur) * (w + blur))) * w / (w + blur * .55);
     float halo = exp(-d / (H * .085 + blur)) * .2;
-    c += mix(uPink, vec3(1.), i == 1 ? .85 : .0) * (core + halo);
+    c += vec3(core + halo);
   }
   return mix(uInk, c, uAmb);
 }
@@ -124,22 +124,26 @@ vec3 pane(vec2 s, vec2 b, float D, vec2 n) {
   vec2 off = -n * bend * 34. * px - b * uScale * .07 + uTilt.xy * vec2(90., -90.);
   float soft = mix(15., 1.5, smoothstep(.0, .5, e));
   vec3 col = vec3(beyond(s + off * .84, soft).r, beyond(s + off, soft).g, beyond(s + off * 1.18, soft).b);
-  col = mix(uInk, col, .6) + vec3(.05, .045, .056);
+  /* the middle stays black; only the bent edge shows the strips */
+  col = mix(uInk, col, .75 * smoothstep(.02, .7, e)) + vec3(.022, .021, .024);
   /* thickness: the light dips before the edge */
   col *= 1. - .42 * smoothstep(.0, .35, e) * (1. - smoothstep(.45, .95, e));
   /* a window's soft reflection across the upper left, sliding as the pane turns */
   vec2 q = b / uCard + uTilt * vec2(2.6, 2.6);
-  col += .15 * smoothstep(1.5, .1, length(q - vec2(-.75, -1.25))) * (1. - .5 * e);
-  col += .05 * smoothstep(1.1, .0, length(q - vec2(.9, 1.2)));
+  col += .1 * smoothstep(1.5, .1, length(q - vec2(-.75, -1.25))) * (1. - .5 * e);
+  col += .03 * smoothstep(1.1, .0, length(q - vec2(.9, 1.2)));
+  /* now and then a glint crosses the pane, each at its own time */
+  float g = fract(uTime / 7. + uSeed) * 7.;
+  float run = (b.x + b.y * .55) / uCard.x - mix(-2.2, 2.2, clamp(g / 1.5, 0., 1.));
+  col += (.13 * exp(-run * run * 14.) + .1 * exp(-pow(run - .32, 2.) * 160.)) * step(g, 1.5);
   /* rim */
   float key = max(dot(n, normalize(vec2(-.55, -.83))), 0.), back = max(dot(n, normalize(vec2(.55, .83))), 0.);
   float lip = smoothstep(2.6 * px, .5, D);
   col += vec3(1.) * (pow(e, 3.) * (.1 + .5 * key + .2 * back) + lip * (.2 + .75 * key * key + .4 * back));
-  col += uPink * pow(e, 2.) * back * .35;
   /* the pointer is a small lamp */
   vec2 to = uPtr - s;
   float r2 = dot(to, to);
-  col += vec3(1., .82, .92) * (exp(-r2 / 17000.) * .16 + lip * exp(-r2 / 60000.) * .9);
+  col += vec3(1.) * (exp(-r2 / 17000.) * .16 + lip * exp(-r2 / 60000.) * .9);
   /* chosen: the pane fills with light, its edges stay glass */
   return mix(col, vec3(.985, .975, .985) - .05 * smoothstep(.0, 1., length(q) * .6), uHover * (1. - smoothstep(.35, 1., e) * .75));
 }

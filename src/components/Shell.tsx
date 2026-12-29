@@ -21,8 +21,8 @@ export function Shell() {
     if (reduced) return;
     const lenis = new Lenis({
       anchors: glide, lerp: 0.11,
-      virtualScroll: ({ event }) => {
-        if (event.type.includes("touch") || event.ctrlKey || !acts.blocks(event.timeStamp)) return true;
+      virtualScroll: ({ event, deltaY }) => {
+        if (event.type.includes("touch") || event.ctrlKey || !acts.blocks(event.timeStamp, deltaY)) return true;
         if (event.cancelable) event.preventDefault();
         return false;
       },

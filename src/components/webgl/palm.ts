@@ -4,7 +4,9 @@ import { SEA } from "./bay";
 
 /** Coconut palms in one geometry: a leaning, ringed trunk and arching fronds made of single leaflets. */
 export function palms(spots: [x: number, z: number, height: number][]) {
-  const pos: number[] = [], nor: number[] = [], sway: number[] = [];
+  const pos: number[] = [], nor: number[] = [], sway: number[] = [], leaf: number[] = [];
+  // what the next triangles are made of: 0 to 1 up the trunk, 2 to 3 along a leaf, 4 a coconut
+  let stuff = 0;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
   // `w`: how far each corner gives way to the wind
   const tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, w: [number, number, number]) => {
@@ -14,6 +16,7 @@ export function palms(spots: [x: number, z: number, height: number][]) {
       pos.push(v.x, v.y, v.z);
       nor.push(n.x, n.y, n.z);
       sway.push(w[i]);
+      leaf.push(stuff);
     });
   };
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -33,6 +36,7 @@ export function palms(spots: [x: number, z: number, height: number][]) {
     };
     for (let i = 0; i < RINGS; i++) {
       const p = ring(i), q = ring(i + 1), u = ((i / RINGS) ** 2) * 0.5, v = (((i + 1) / RINGS) ** 2) * 0.5;
+      stuff = i / RINGS;
       for (let k = 0; k < SIDES; k++) {
         const m = (k + 1) % SIDES;
         tri(p[k], q[k], q[m], [u, v, v]);
@@ -40,6 +44,16 @@ export function palms(spots: [x: number, z: number, height: number][]) {
       }
     }
     const top = stem(1);
+    // coconuts under the crown
+    stuff = 4;
+    for (let k = 0; k < 6; k++) {
+      const g = k * 1.05 + r(k, 11), c = V(top.x + Math.cos(g) * 0.24, top.y - 0.2 - r(k, 12) * 0.16, top.z + Math.sin(g) * 0.24), R = 0.17;
+      const P = [V(R, 0, 0), V(0, 0, R), V(-R, 0, 0), V(0, 0, -R)].map((v) => v.add(c)), hi = c.clone().add(V(0, R, 0)), lo = c.clone().add(V(0, -R * 1.2, 0));
+      P.forEach((p, j) => {
+        tri(p, P[(j + 1) % 4], hi, [0.5, 0.5, 0.5]);
+        tri(p, P[(j + 1) % 4], lo, [0.5, 0.5, 0.5]);
+      });
+    }
     const FRONDS = 15;
     for (let f = 0; f < FRONDS; f++) {
       const turn = (f / FRONDS) * Math.PI * 2 * 2.618 + r(f, 3) * 0.5;
@@ -50,6 +64,7 @@ export function palms(spots: [x: number, z: number, height: number][]) {
       const N = 20;
       for (let i = 0; i < N; i++) {
         const s = i / N, e = (i + 1) / N, p = rib(s), q = rib(e), along = q.clone().sub(p).normalize();
+        stuff = 2 + s;
         const thick = 0.05 * (1 - s) + 0.012;
         tri(p.clone().addScaledVector(side, thick), q, p.clone().addScaledVector(side, -thick), [0.5 + s, 0.5 + e, 0.5 + s]);
         if (i < 2) continue;
@@ -65,16 +80,20 @@ export function palms(spots: [x: number, z: number, height: number][]) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("aLeaf", new THREE.Float32BufferAttribute(leaf, 1));
   g.setAttribute("aSway", new THREE.Float32BufferAttribute(sway, 1));
   return g;
 }
 
 export const palmVert = /* glsl */ `
-attribute float aSway;
+attribute float aSway, aLeaf;
 uniform float uTime, uMirror;
 uniform vec4 uBlast;
 varying vec3 vN;
+varying float vLeaf, vX;
 void main() {
+  vLeaf = aLeaf;
+  vX = position.x + position.z * 2.;
   vec3 w = position;
   float gust = sin(uTime * 1.1 + w.x * .22) + .5 * sin(uTime * 2.3 + w.x * .9 + w.z);
   w.x += gust * .13 * aSway;
@@ -89,10 +108,24 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
 }
 `;
-/* Black, with just enough light on the upper sides to tell one leaf from the next. */
+/* Warm bark, green leaves that yellow toward their ends, and a little pink from the neon behind. */
 export const palmFrag = /* glsl */ `
 precision highp float;
-uniform vec3 uCream, uInk;
+uniform vec3 uPink;
 varying vec3 vN;
-void main() { gl_FragColor = vec4(mix(uInk, uCream, .015 + .15 * pow(max(dot(normalize(vN), normalize(vec3(-.5, .75, .45))), 0.), 2.)), 1.); }
+varying float vLeaf, vX;
+void main() {
+  vec3 n = normalize(vN);
+  float sun = .3 + .8 * max(dot(n, normalize(vec3(-.5, .75, .45))), 0.);
+  vec3 col;
+  if (vLeaf > 3.5) col = vec3(.42, .26, .12);
+  else if (vLeaf > 1.5) {
+    float s = vLeaf - 2.;
+    col = mix(vec3(.05, .36, .19), vec3(.33, .66, .22), s);
+    col = mix(col, vec3(.72, .72, .26), smoothstep(.72, 1., s) * .5);
+    col *= .85 + .3 * fract(sin(floor(vX * 3.) * 12.9) * 437.5);
+  } else col = mix(vec3(.47, .32, .2), vec3(.66, .5, .34), step(.5, fract(vLeaf * 11.)));
+  col = col * sun + uPink * .12 * max(n.x, 0.);
+  gl_FragColor = vec4(col, 1.);
+}
 `;

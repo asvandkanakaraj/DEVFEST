@@ -77,55 +77,44 @@ export function drawMountain(c: CanvasRenderingContext2D, W: number, full: numbe
 }
 
 /**
- * The flag, on its own sharp canvas over the mountains. `up`: 0 down, 1 at the top. `time` drives the
- * cloth: waves run from the pole to the free end and grow on the way. `pop`: seconds since it got to
- * the top (negative: not playing); it snaps and paper bursts beside it.
+ * The flag, over the mountains. `up`: 0 down, 1 at the top. `time` drives the wave, which runs from
+ * the pole to the free end in whole pixels and a few frames a second, like an old game sprite.
+ * `pop`: seconds since it got to the top (negative: not playing); it snaps and paper bursts beside it.
  */
 export function drawFlag(c: CanvasRenderingContext2D, W: number, full: number, up: number, time: number, pop: number, pink: string, pxs: number) {
   c.clearRect(0, 0, W, full);
   if (up <= 0) return;
   const sky = Math.round(full * SKY), H = full - sky;
   const x0 = Math.round(0.72 * W) + pxs, base = sky + height(RIDGES[0], 0.72, Math.round(W / pxs)) * H, pole = H * 0.24;
-  const s = Math.max(2, H / 74), cols = FLAG[0].length, rows = FLAG.length;
-  const y0 = base - rows * s - (pole - rows * s) * up;
+  const q = Math.max(1, Math.round(H / 150)), s = q * 2, cols = FLAG[0].length, rows = FLAG.length;
+  const y0 = Math.round((base - rows * s - (pole - rows * s) * up) / q) * q, beat = Math.floor(time * 9) / 9;
   const snap = pop >= 0 ? Math.exp(-pop * 2.4) * 2.2 : 0;
-  const at = (u: number) => {
-    const grow = Math.pow(u, 0.8);
-    return {
-      y: (Math.sin(u * 7.4 - time * 4.6) * 0.95 + Math.sin(u * 12.5 - time * 7.1 + 1) * 0.32) * s * grow * (1 + snap) + u * u * s * 0.9,
-      slope: Math.cos(u * 7.4 - time * 4.6) * grow,
-    };
-  };
-  // drawn in thin upright strips, so the cloth bends smoothly; the light follows its slope
-  const strip = Math.max(1, pxs / 3), len = cols * s * 0.95;
-  for (let x = 0; x < len; x += strip) {
-    const u = x / len, col = Math.min(cols - 1, Math.floor(u * cols)), w = at(u);
-    const ragged = FLAG.map((r) => r[col] ?? " ");
-    const shade = w.slope > 0 ? `rgb(6 5 7 / ${(w.slope * 0.34).toFixed(3)})` : `rgb(255 255 255 / ${(-w.slope * 0.24).toFixed(3)})`;
-    let j = 0;
-    while (j < rows) {
-      const ch = ragged[j];
-      let n = j + 1;
-      while (n < rows && ragged[n] === ch) n++;
-      if (ch !== " ") {
-        c.fillStyle = ch === "#" ? pink : "#060507";
-        c.fillRect(x0 + x, y0 + w.y + j * s, strip + 0.5, (n - j) * s + 0.5);
-        c.fillStyle = shade;
-        c.fillRect(x0 + x, y0 + w.y + j * s, strip + 0.5, (n - j) * s + 0.5);
-      }
-      j = n;
-    }
+  for (let col = 0; col < cols; col++) {
+    const u = col / (cols - 1), turn = u * 7.6 - beat * 5.2;
+    const dy = Math.round(Math.sin(turn) * 2.3 * Math.pow(u, 0.7) * (1 + snap)) * q;
+    // three flat tones: lit, plain, in the fold
+    const fold = Math.cos(turn) * Math.pow(u, 0.4);
+    const shade = fold > 0.45 ? "rgb(6 5 7 / 0.32)" : fold < -0.45 ? "rgb(255 255 255 / 0.26)" : "";
+    FLAG.forEach((row, j) => {
+      const ch = row[col] ?? " ";
+      if (ch === " ") return;
+      c.fillStyle = ch === "#" ? pink : "#060507";
+      c.fillRect(x0 + col * s, y0 + dy + j * s, s, s);
+      if (!shade || ch !== "#") return;
+      c.fillStyle = shade;
+      c.fillRect(x0 + col * s, y0 + dy + j * s, s, s);
+    });
   }
   if (pop < 0) return;
   for (let i = 0; i < 46; i++) {
     if (pop > POP * (0.6 + 0.4 * noise1(i, 83))) continue;
     const a = -Math.PI * (0.02 + 0.96 * noise1(i, 81)), v = H * (0.2 + 0.42 * noise1(i, 82));
-    const drag = (1 - Math.exp(-pop * 3.2)) / 3.2, q = s * 0.8;
-    const x = x0 + 10 * s + Math.cos(a) * v * 3 * drag + Math.sin(pop * 7 + i) * q;
+    const drag = (1 - Math.exp(-pop * 3.2)) / 3.2, bit = s * 0.8;
+    const x = x0 + 10 * s + Math.cos(a) * v * 3 * drag + Math.sin(pop * 7 + i) * bit;
     const y = y0 + Math.sin(a) * v * drag * 1.6 + H * 0.085 * pop * pop;
     // paper turns as it falls: wide, then edge on
     const flat = Math.sin(pop * 11 + i * 2) > 0;
     c.fillStyle = i % 3 ? pink : "#fff";
-    c.fillRect(x, y, flat ? 2 * q : q, flat ? q : 2 * q);
+    c.fillRect(x, y, flat ? 2 * bit : bit, flat ? bit : 2 * bit);
   }
 }
