@@ -8,6 +8,8 @@ const NUDGE = 0.06;
 
 /** A gap this long between two turns of the wheel (ms) makes the second a new scroll. */
 const PAUSE = 260;
+/** Once the last stop stands, a scroll that never pauses may leave after this long (ms); a wild one waits longer. */
+const REST = 600, WILD = 3500;
 /** Scrolling this far (px) against a move turns it round; less is only a trembling hand. */
 const TURN = 10;
 
@@ -46,8 +48,15 @@ class Acts {
   /** How fast the hand scrolls, in px a second, evened out. */
   private speed = NORMAL;
   private seen = { y: 0, t: 0 };
-  /** At the last stop: the scroll that led here has to end before a new one may leave. */
+  /** At the last stop: what is left of the scroll that led here must not carry the page on. A new scroll
+   * leaves at once, one that just goes on leaves after a rest. */
   private hold = false;
+  /** When the last move came to its end. */
+  private stood = 0;
+  /** The size of one turn of the wheel in px, evened out over a short and a longer while. In a dying
+   * scroll the first runs well below the second. */
+  private lately = 0;
+  private usual = 0;
   private wheel = 0;
   /** The stop the current move left, and which way it runs: 1 down, -1 up. */
   private from = 0;
@@ -131,10 +140,14 @@ class Acts {
     const pause = when - this.wheel;
     this.wheel = when;
     this.feel(Math.abs(delta), pause);
+    const px = Math.abs(delta), even = (v: number, ms: number) => (pause > PAUSE ? px : v + (px - v) * (1 - Math.exp(-pause / ms)));
+    this.lately = even(this.lately, 80);
+    this.usual = even(this.usual, 350);
+    const steady = this.lately > this.usual * 0.8;
     const other = Math.sign(delta) === -this.dir;
     this.against = other ? this.against + Math.abs(delta) : 0;
     if (this.busy) return this.against < TURN || this.turn();
-    if (pause > PAUSE || other) this.hold = false;
+    if (pause > PAUSE || other || (steady && when - this.stood > (this.speed < 1900 ? REST : WILD))) this.hold = false;
     return this.hold;
   }
 
@@ -282,6 +295,7 @@ class Acts {
     this.move?.kill();
     this.move = gsap.timeline({
       onComplete: () => {
+        this.stood = performance.now();
         // the page may have been moved by keyboard or scrollbar meanwhile
         if (Math.abs(window.scrollY - p.y) < window.innerHeight * 1.2) to(p.y);
         else requestAnimationFrame(() => this.scrolled());
