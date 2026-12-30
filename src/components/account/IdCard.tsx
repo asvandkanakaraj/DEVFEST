@@ -5,7 +5,7 @@ import { Avatar } from "./Avatar";
 const Slot = ({ text }: { text: string }) =>
   text ? <><span className="sr-only">{text}</span><span aria-hidden>{[...text].map((c, i) => <i key={`${i}${c}`}>{c}</i>)}</span></> : <span className="idc__un">Unknown</span>;
 
-/** The student as a card. It fills in while the details are written. */
+/** The student as a card. It follows what is typed. */
 export function IdCard({ s, name, roll }: { s: Student | null; name: string; roll: string }) {
   return (
     <aside className="idc" aria-label="Your card">

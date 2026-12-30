@@ -5,6 +5,8 @@ export const site = {
   description:
     "Register for DevFest 2027: 10 events and 2 workshops over two days, by DEVS REC at Rajalakshmi Engineering College, 20 and 21 January 2027.",
   tagline: "Building ideas. Connecting minds. Creating impact.",
+  /* The main DEVS REC website, where students sign in and register. Its address joins the invite message once it is set. */
+  main: "",
   email: "devsrec@rajalakshmi.edu.in",
   instagram: { label: "@devsrec", href: "https://www.instagram.com/devsrec/" },
   nav: [
@@ -32,7 +34,7 @@ export const days = [
 
 /* The order matches the pictures in pixel-board.ts. */
 export const faq = [
-  { q: "How do I register?", a: "Sign in with your Rajalakshmi mail, open an event, and get your ticket on its page." },
+  { q: "How do I register?", a: "Open an event and get your ticket on its page. You sign in with your Rajalakshmi mail on the DEVS REC website." },
   { q: "When and where is it?", a: "20 and 21 January 2027, at Rajalakshmi Engineering College." },
   { q: "What can I take part in?", a: "Ten events and two workshops, from AI and IoT to creative design and entrepreneurship." },
   { q: "Do I need a team?", a: "It depends on the event. Each event page shows the team size. The leader registers and sends requests, and teammates accept them in their inbox." },

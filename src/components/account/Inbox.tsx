@@ -46,7 +46,7 @@ export function Inbox() {
     if (mail) void readNotes();
   }, [mail, notes.length]);
   return (
-    <Room title="Inbox" ask="Your team is calling">
+    <Room title="Inbox">
       {me && (notes.length
         ? <ul className="notes">{notes.map((n) => <Item key={n.id} n={n} people={people} />)}</ul>
         : <p className="heading room__ask">Nothing here yet. When a team leader invites you, it shows up here.</p>)}

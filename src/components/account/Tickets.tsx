@@ -36,7 +36,7 @@ function Item({ t, mail }: { t: T; mail: string }) {
 export function Tickets() {
   const { me, tickets } = useStore();
   return (
-    <Room title="My tickets" ask="Your tickets live here" deck>
+    <Room title="My tickets">
       {me && (tickets.length
         ? <ul className="mine">{tickets.map((t) => <Item key={t.id} t={t} mail={me.mail} />)}</ul>
         : (

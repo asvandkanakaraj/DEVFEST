@@ -2,18 +2,19 @@
 
 import { useId, useState } from "react";
 import { Avatar } from "@/components/account/Avatar";
+import { site } from "@/content/devfest";
 import { studentOf } from "@/lib/college";
 import { ticketFor, useStore } from "@/lib/store";
 
-/** Copies or shares the way in for a friend who has no account yet. */
+/** Copies or shares a message for a friend who has no account on the main website yet. */
 function InviteLink({ mail, event }: { mail: string; event: string }) {
   const [done, setDone] = useState("");
-  const words = () => `Join my team for ${event} at DevFest 2027. Sign in here with your college mail, then I can add you: ${location.origin}/signin`;
+  const words = () => `Join my team for ${event} at DevFest 2027. Sign in on the DEVS REC website with your college mail, then I can add you.${site.main && ` ${site.main}`}`;
   return (
     <div className="find__new">
-      <p><b>{mail}</b> has not signed in yet. Send them the link, then add them once they are in.</p>
+      <p><b>{mail}</b> has not signed in yet. Send them this invite, then add them once they are in.</p>
       <div>
-        <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(words()).then(() => setDone("Copied"), () => setDone(`${location.origin}/signin`))}>Copy invite</button>
+        <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(words()).then(() => setDone("Copied"), () => setDone("Could not copy"))}>Copy invite</button>
         <button type="button" className="chip" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(words())}`, "_blank", "noopener,noreferrer")}>Send on WhatsApp</button>
         <span role="status">{done}</span>
       </div>

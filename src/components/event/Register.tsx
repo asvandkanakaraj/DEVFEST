@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar } from "@/components/account/Avatar";
-import { GoogleButton } from "@/components/account/GoogleButton";
 import { Btn } from "@/components/ui/Btn";
-import { events, hrefOf } from "@/content/events";
+import { events } from "@/content/events";
 import { prefixOf, studentOf } from "@/lib/college";
 import { createTicket, invite, nameOf, preview, ticketFor, useStore, withdraw, type Ticket as T } from "@/lib/store";
 import { TeamPicker } from "./TeamPicker";
@@ -43,7 +42,7 @@ function Team({ t, name }: { t: T; name: string }) {
 
 export function Register({ index }: { index: number }) {
   const e = events[index], { min, max } = e.team;
-  const { ready, me, tickets, notes, people } = useStore();
+  const { me, tickets, notes, people } = useStore();
   const [size, setSize] = useState(min);
   const [team, setTeam] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -67,12 +66,6 @@ export function Register({ index }: { index: number }) {
       <div className="grid12">
         <h2 id="register-title" className="display">{mine ? "You are in" : "Register"}</h2>
         <div className="reg__form">
-          {ready && !me && (
-            <>
-              <p className="reg__ask">Sign in to get your ticket.</p>
-              <GoogleButton next={`${hrefOf(index)}#register`} />
-            </>
-          )}
           {me && mine && (
             <>
               <p className="reg__ask">{mine.lead !== me.mail ? `You joined ${mine.team}.` : mine.size > 1 ? `Your team, ${mine.team}` : "Your ticket is ready."}</p>

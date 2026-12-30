@@ -7,7 +7,7 @@ import { saveProfile } from "@/lib/store";
 import { IdCard } from "./IdCard";
 
 /** Name and roll number. Year, department and college come from the mail and cannot be changed. */
-export function Details({ s, start = { name: "", roll: "" }, act, onDone, children }: { s: Student; start?: { name: string; roll: string }; act: string; onDone: () => void; children?: React.ReactNode }) {
+export function Details({ s, start, act, onDone, children }: { s: Student; start: { name: string; roll: string }; act: string; onDone: () => void; children?: React.ReactNode }) {
   const [name, setName] = useState(start.name);
   const [roll, setRoll] = useState(start.roll);
   const [bad, setBad] = useState<{ name?: string; roll?: string }>({});

@@ -2,13 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Btn } from "@/components/ui/Btn";
 import Shuffle from "@/components/ui/Shuffle";
 import { site } from "@/content/devfest";
 import { useStore } from "@/lib/store";
 import { Avatar } from "./Avatar";
 
-/** The way in; once in, the inbox and the person. */
+/** The inbox and the person. */
 export function AccountBar() {
   const { ready, me, waiting } = useStore();
   return (
@@ -17,9 +16,7 @@ export function AccountBar() {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 13.5h5l1.6 2.7h4.8l1.6-2.7h5M12 3v7.2M8.8 7.3 12 10.5l3.2-3.2M7.2 5.5H6.4L3 13.5V19a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 19v-5.5l-3.4-8h-.8" /></svg>
         {waiting > 0 && <b key={waiting}>{waiting}</b>}
       </Link>}
-      {me
-        ? <Link href="/profile" className="acct__me" aria-label={`Your profile, ${me.name}`}><Avatar mail={me.mail} /><span>{me.name}</span></Link>
-        : <Btn href="/signin" tone="line" className="btn--small">Sign in</Btn>}
+      {me && <Link href="/profile" className="acct__me" aria-label={`Your profile, ${me.name}`}><Avatar mail={me.mail} /><span>{me.name}</span></Link>}
     </div>
   );
 }
