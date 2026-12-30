@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Arrow } from "@/components/ui/Cta";
+import { Btn } from "@/components/ui/Btn";
 import { COLLEGE, prefixOf, rollDigits, type Student } from "@/lib/college";
 import { saveProfile } from "@/lib/store";
 import { IdCard } from "./IdCard";
@@ -31,7 +31,7 @@ export function Details({ s, start = { name: "", roll: "" }, act, onDone, childr
       <form ref={form} className="room__form" onSubmit={send} noValidate>
         <div className="line">
           <label htmlFor="d-name">Name</label>
-          <input id="d-name" value={name} placeholder="ASVAND" autoComplete="name" maxLength={60} aria-invalid={!!bad.name} aria-describedby={bad.name ? "d-name-bad" : undefined}
+          <input id="d-name" value={name} placeholder="eg. ASVAND" autoComplete="name" maxLength={60} aria-invalid={!!bad.name} aria-describedby={bad.name ? "d-name-bad" : undefined}
             onChange={(e) => {
               setName(e.target.value.toUpperCase());
               setBad((b) => ({ ...b, name: "" }));
@@ -42,7 +42,7 @@ export function Details({ s, start = { name: "", roll: "" }, act, onDone, childr
           <label htmlFor="d-roll">Roll number</label>
           <div className="line__roll" data-bad={!!bad.roll}>
             <span id="d-roll-pre">{prefixOf(s)}</span>
-            <input id="d-roll" value={roll} placeholder="1801035" inputMode="numeric" autoComplete="off" aria-invalid={!!bad.roll} aria-describedby={bad.roll ? "d-roll-pre d-roll-bad" : "d-roll-pre"}
+            <input id="d-roll" value={roll} placeholder="eg. 1801035" inputMode="numeric" autoComplete="off" aria-invalid={!!bad.roll} aria-describedby={bad.roll ? "d-roll-pre d-roll-bad" : "d-roll-pre"}
               onChange={(e) => {
                 setRoll(rollDigits(e.target.value, s));
                 setBad((b) => ({ ...b, roll: "" }));
@@ -53,7 +53,7 @@ export function Details({ s, start = { name: "", roll: "" }, act, onDone, childr
         <div className="room__pair">{fixed("Year", s.year)}{fixed("Department", s.department)}</div>
         {fixed("College", COLLEGE)}
         {fixed("Mail", s.mail)}
-        <div className="room__act"><button className="btn">{act}<Arrow /></button>{children}</div>
+        <div className="room__act"><Btn>{act}</Btn>{children}</div>
       </form>
       <IdCard s={s} name={name} roll={roll} />
     </>

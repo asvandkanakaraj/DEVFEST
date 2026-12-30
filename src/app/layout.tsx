@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Anton, Mona_Sans } from "next/font/google";
-import { GlassTrip } from "@/components/GlassTrip";
+import { Trip } from "@/components/Trip";
 import { site } from "@/content/devfest";
 import "./globals.css";
 
@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${anton.variable} ${mona.variable}`}>
       <body>
         {children}
-        <GlassTrip />
+        <Trip />
       </body>
     </html>
   );

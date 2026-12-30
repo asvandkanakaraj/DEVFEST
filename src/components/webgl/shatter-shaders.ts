@@ -3,7 +3,7 @@ export const MAX_PTS = 26;
 const common = /* glsl */ `
 precision highp float;
 uniform vec2 uView, uDHalf, uPtr;
-uniform float uDpr, uTime, uNumber, uNumY, uAmb;
+uniform float uDpr, uTime, uNumber, uNumY;
 uniform vec3 uInk, uGlass, uPink;
 uniform sampler2D uDigit;
 vec2 screen() { return (gl_FragCoord.xy / uDpr - uView * .5) * vec2(1., -1.); }
@@ -13,24 +13,6 @@ vec2 digit(vec2 p) {
   vec2 u = p / uDHalf * .5 + .5;
   if (uNumber < .5 || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) return vec2(70., 0.);
   return texture2D(uDigit, u).rg;
-}
-/* What the polished edges of the panes catch: slow white strips of light in a black room. blur is in px, so frosted glass
- * can look it up softly without a second pass. */
-vec3 beyond(vec2 p, float blur) {
-  vec3 c = uInk;
-  float x = p.x / uView.x * 6.2832, H = uView.y;
-  for (int i = 0; i < 4; i++) {
-    float a = float(i);
-    float ph = uTime * (.22 + .05 * a) + a * 2.1;
-    float y = H * (-.36 + .24 * a) + sin(x * (.55 + .16 * a) + ph) * H * .17 + sin(x * 1.6 - ph * .8 + a) * H * .045;
-    float slope = (cos(x * (.55 + .16 * a) + ph) * H * .17 * (.55 + .16 * a) + cos(x * 1.6 - ph * .8 + a) * H * .072) * 6.2832 / uView.x;
-    float d = abs(p.y - y) / sqrt(1. + slope * slope);
-    float w = i == 1 ? 2.2 : 3.5 + 2.5 * a;
-    float core = exp(-d * d / ((w + blur) * (w + blur))) * w / (w + blur * .55);
-    float halo = exp(-d / (H * .085 + blur)) * .2;
-    c += vec3(core + halo);
-  }
-  return mix(uInk, c, uAmb);
 }
 `;
 
@@ -74,7 +56,9 @@ uniform int uN;
 uniform vec2 uC, uTilt, uHub, uPiv, uCard;
 uniform float uMorph, uScale, uFade, uWords;
 uniform float uP, uInset, uSeed, uHover, uCrack, uReveal, uReach;
-uniform sampler2D uArt;
+uniform sampler2D uArt, uFace;
+/* the middle of this piece's card on the view, and px of card per px of piece */
+uniform vec3 uTo;
 varying vec2 vL;
 
 float hash(vec2 p) { p = fract(p * vec2(127.31, 311.73)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
@@ -112,45 +96,8 @@ vec3 edge(vec2 p) {
   m = sqrt(m);
   return vec3(m * sg, -g / max(m, 1e-3));
 }
-/*
- * A thick, polished pane. b: place on the pane from its middle, D: px in from its edge, n: the
- * way out over that edge. The rounded edge acts as a lens: it bends what is behind it, each colour
- * by its own amount, and catches the light; the flat middle is lightly frosted.
- */
-vec3 pane(vec2 s, vec2 b, float D, vec2 n) {
-  float px = clamp(uView.x / 1440., .45, 1.25);
-  /* a flat bevel all round, cut like crystal: each side is one facet with its own light */
-  float w = 13. * px;
-  float e = smoothstep(w + .7, w - .7, D);
-  vec2 off = -n * e * 46. * px - b * uScale * .07 + uTilt.xy * vec2(90., -90.);
-  float soft = mix(15., 5., e);
-  vec3 col = vec3(beyond(s + off * .84, soft).r, beyond(s + off, soft).g, beyond(s + off * 1.18, soft).b);
-  /* the middle stays black; only the bent edge shows the strips */
-  col = mix(uInk, col, .55 * e) + vec3(.022, .021, .024);
-  /* a window's soft reflection across the upper left, sliding as the pane turns */
-  vec2 q = b / uCard + uTilt * vec2(2.6, 2.6);
-  col += .1 * smoothstep(1.5, .1, length(q - vec2(-.75, -1.25))) * (1. - .5 * e);
-  col += .03 * smoothstep(1.1, .0, length(q - vec2(.9, 1.2)));
-  /* now and then a glint crosses the pane, each at its own time */
-  float g = fract(uTime / 7. + uSeed) * 7.;
-  float run = (b.x + b.y * .55) / uCard.x - mix(-2.2, 2.2, clamp(g / 1.5, 0., 1.));
-  col += (.13 * exp(-run * run * 14.) + .1 * exp(-pow(run - .32, 2.) * 160.)) * step(g, 1.5);
-  /* rim */
-  float key = max(dot(n, normalize(vec2(-.55, -.83))), 0.), back = max(dot(n, normalize(vec2(.55, .83))), 0.);
-  float lip = smoothstep(2.6 * px, .5, D);
-  float groove = smoothstep(1.6 * px, .3, abs(D - w));
-  col += vec3(1.) * (e * (.05 + .26 * key * key + .1 * back) + groove * .16 + lip * (.2 + .6 * key * key + .3 * back));
-  /* two sparks chase each other round the cut */
-  float turn = atan(b.y / uCard.y, b.x / uCard.x) / 6.2832;
-  float lap = fract((turn - uTime * .09 + uSeed) * 2.);
-  col += vec3(1.) * (e * .5 + lip * .6) * exp(-(1. - lap) * 9.) * smoothstep(1., .9, lap);
-  /* the pointer is a small lamp */
-  vec2 to = uPtr - s;
-  float r2 = dot(to, to);
-  col += vec3(1.) * (exp(-r2 / 17000.) * .16 + lip * exp(-r2 / 60000.) * .9);
-  /* chosen: the pane fills with light, its edges stay glass */
-  return mix(col, vec3(.985, .975, .985) - .05 * smoothstep(.0, 1., length(q) * .6), uHover * (1. - e * .22));
-}
+/* A plain black card with a hairline round it. .ecard in the styles has the same colours. */
+vec3 pane(float D) { return mix(vec3(.043, .039, .051), vec3(1.), smoothstep(1.6, .6, D) * (.16 + .84 * uHover)); }
 void main() {
   vec2 s = screen();
   vec3 ed = edge(crooked(vL));
@@ -158,12 +105,9 @@ void main() {
   if (uMorph > 0.) {
     /* the broken outline straightens into a card */
     vec2 b = vL - uPiv;
-    /* square, with two opposite corners cut off; .ecard__in in the styles has the same cut */
     vec2 k = uCard - abs(b);
     float in1 = min(k.x, k.y);
     vec2 n = k.x < k.y ? vec2(1., 0.) : vec2(0., 1.);
-    float slant = b.x * b.y > 0. ? (k.x + k.y - min(uCard.x, uCard.y) * .3) * .7071 : 1e4;
-    if (slant < in1) { in1 = slant; n = vec2(.7071); }
     d = mix(d, in1, uMorph);
     ed.yz = normalize(mix(ed.yz, n * sign(b + 1e-4), uMorph) + 1e-4);
   }
@@ -204,11 +148,16 @@ void main() {
   float behind = front * px * (.58 + .2 * hash(g));
   col = mix(col, uPink, behind);
 
-  if (uMorph > 0.) col = mix(col, pane(s, vL - uPiv, d, ed.yz), smoothstep(.1, .9, uMorph));
+  if (uMorph > 0.) col = mix(col, pane(d), smoothstep(.1, .9, uMorph));
 
   /* the event */
   vec4 art = texture2D(uArt, q / uView + .5);
-  col = mix(col, mix(art.rgb, uPink, uHover * art.g), art.a * uReveal * uWords);
+  col = mix(col, mix(art.rgb, uPink, uHover * art.g), art.a * uReveal * uWords * (1. - smoothstep(.2, .5, uMorph)));
+  /* as it becomes a card it takes on the card's own face */
+  if (uMorph > .3) {
+    vec4 face = texture2D(uFace, (uTo.xy + (vL - uPiv) * uTo.z) / uView + .5);
+    col = mix(col, face.rgb, face.a * smoothstep(.35, .65, uMorph));
+  }
 
   /* edges */
   float lit = max(dot(ed.yz, normalize(vec2(-.5, -.86))), 0.);

@@ -195,6 +195,7 @@ export function Twelve() {
       layout.W, layout.H, layout.num, layout.glass,
       events.map((e) => ({ name: e.name, workshop: e.kind === "Workshop" })),
       getComputedStyle(document.documentElement).getPropertyValue("--font-anton"), px,
+      [...root.current!.querySelectorAll<HTMLElement>(".twelve__cards .ecard")],
     );
     if (trip.event === null) return;
     // let the glass scene draw its first frames before the pane above lets go

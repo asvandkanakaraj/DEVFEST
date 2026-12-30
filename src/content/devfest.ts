@@ -10,7 +10,6 @@ export const site = {
   nav: [
     { label: "My tickets", href: "/tickets" },
     { label: "Events", href: "/#events" },
-    { label: "Profile", href: "/profile" },
   ],
 };
 

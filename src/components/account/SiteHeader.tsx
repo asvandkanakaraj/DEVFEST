@@ -2,23 +2,24 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { Btn } from "@/components/ui/Btn";
 import Shuffle from "@/components/ui/Shuffle";
 import { site } from "@/content/devfest";
 import { useStore } from "@/lib/store";
 import { Avatar } from "./Avatar";
 
-/** The inbox, and the way in or the person who is in. */
+/** The way in; once in, the inbox and the person. */
 export function AccountBar() {
   const { ready, me, waiting } = useStore();
   return (
     <div className="acct" data-ready={ready}>
-      <Link href="/inbox" className="acct__inbox" aria-label={waiting ? `Inbox, ${waiting} new` : "Inbox"}>
-        <svg viewBox="0 0 16 14" shapeRendering="crispEdges" fill="currentColor" aria-hidden><path d="M0 0h16v14H0zM2 2v1h1v1h1v1h1v1h1v1h4V6h1V5h1V4h1V3h1V2zM2 5v7h12V5h-1v1h-1v1h-1v1h-1v1H6V8H5V7H4V6H3V5z" fillRule="evenodd" /></svg>
+      {me && <Link href="/inbox" className="acct__inbox" aria-label={waiting ? `Inbox, ${waiting} new` : "Inbox"}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 13.5h5l1.6 2.7h4.8l1.6-2.7h5M12 3v7.2M8.8 7.3 12 10.5l3.2-3.2M7.2 5.5H6.4L3 13.5V19a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 19v-5.5l-3.4-8h-.8" /></svg>
         {waiting > 0 && <b key={waiting}>{waiting}</b>}
-      </Link>
+      </Link>}
       {me
         ? <Link href="/profile" className="acct__me" aria-label={`Your profile, ${me.name}`}><Avatar mail={me.mail} /><span>{me.name}</span></Link>
-        : <Link href="/signin" className="acct__in">Sign in</Link>}
+        : <Btn href="/signin" tone="line" className="btn--small">Sign in</Btn>}
     </div>
   );
 }

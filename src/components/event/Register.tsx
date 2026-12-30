@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar } from "@/components/account/Avatar";
-import { Arrow } from "@/components/ui/Cta";
+import { GoogleButton } from "@/components/account/GoogleButton";
+import { Btn } from "@/components/ui/Btn";
 import { events, hrefOf } from "@/content/events";
 import { prefixOf, studentOf } from "@/lib/college";
 import { createTicket, invite, nameOf, preview, ticketFor, useStore, withdraw, type Ticket as T } from "@/lib/store";
@@ -34,7 +35,7 @@ function Team({ t, name }: { t: T; name: string }) {
         ))}
       </ul>
       {(room > 0 || picked.length > 0) && <TeamPicker event={name} slug={t.event} picked={picked} taken={t.mates.map((m) => m.mail)} room={room} onPick={setPicked} />}
-      {picked.length > 0 && <div><button className="btn" onClick={async () => (await run(invite(t.id, picked))) && setPicked([])}>{picked.length > 1 ? `Send ${picked.length} requests` : "Send request"}<Arrow /></button></div>}
+      {picked.length > 0 && <div><Btn onClick={async () => void ((await run(invite(t.id, picked))) && setPicked([]))}>{picked.length > 1 ? `Send ${picked.length} requests` : "Send request"}</Btn></div>}
       {bad && <p className="line__bad" role="alert">{bad}</p>}
     </>
   );
@@ -69,14 +70,14 @@ export function Register({ index }: { index: number }) {
           {ready && !me && (
             <>
               <p className="reg__ask">Sign in to get your ticket.</p>
-              <div><Link className="btn" href={`/signin?next=${encodeURIComponent(`${hrefOf(index)}#register`)}`}>Sign in<Arrow /></Link></div>
+              <GoogleButton next={`${hrefOf(index)}#register`} />
             </>
           )}
           {me && mine && (
             <>
               <p className="reg__ask">{mine.lead !== me.mail ? `You joined ${mine.team}.` : mine.size > 1 ? `Your team, ${mine.team}` : "Your ticket is ready."}</p>
               {mine.lead === me.mail && mine.size > 1 && !mine.paid && <Team t={mine} name={e.name} />}
-              <div><Link className={mine.lead === me.mail && !mine.paid && mine.mates.length < mine.size - 1 ? "quiet" : "btn"} href="/tickets">My tickets{!(mine.lead === me.mail && !mine.paid && mine.mates.length < mine.size - 1) && <Arrow />}</Link></div>
+              <div><Btn href="/tickets" tone={mine.lead === me.mail && !mine.paid ? "line" : "pink"}>My tickets</Btn></div>
             </>
           )}
           {me && s && !mine && (
@@ -114,13 +115,14 @@ export function Register({ index }: { index: number }) {
                 </>
               )}
               <div className="room__act">
-                <button className="btn">{size > 1 && picked.length ? (picked.length > 1 ? `Send ${picked.length} requests` : "Send request") : "Get ticket"}<Arrow /></button>
+                <Btn>{size === 1 ? (e.fee ? `Pay ₹${e.fee}` : "Get ticket") : picked.length > 1 ? `Send ${picked.length} requests` : picked.length ? "Send request" : "Get ticket"}</Btn>
+                {size === 1 && e.fee > 0 && <span>Your ticket is ready as soon as you pay.{preview && " Preview: no money is taken."}</span>}
                 {size > 1 && !picked.length && <span>You can invite teammates later.</span>}
               </div>
               {bad.all && <p className="line__bad" role="alert">{bad.all}</p>}
             </form>
           )}
-          {ready && preview && <p className="room__note">Preview. Tickets and requests are samples kept in this browser.</p>}
+          {me && preview && <p className="room__note">Preview. Tickets and requests are samples kept in this browser.</p>}
         </div>
         <Ticket index={index} ticket={mine} draft={{ team, size, mails: picked }} />
       </div>

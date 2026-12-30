@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Ticket } from "@/components/event/Ticket";
-import { Arrow } from "@/components/ui/Cta";
-import { events, feeOf, hrefOf } from "@/content/events";
-import { eventOf, holdUp, leave, pay, preview, useStore, type Ticket as T } from "@/lib/store";
+import { Btn } from "@/components/ui/Btn";
+import { events, hrefOf } from "@/content/events";
+import { eventOf, holdUp, leave, pay, useStore, type Ticket as T } from "@/lib/store";
 import { Room } from "./Room";
 
 function Item({ t, mail }: { t: T; mail: string }) {
@@ -19,7 +19,7 @@ function Item({ t, mail }: { t: T; mail: string }) {
       {!t.paid && (
         <div className="mine__act">
           {!free && (lead
-            ? <button className="btn" disabled={!!wait} onClick={() => run(pay(t.id))}>Pay {feeOf(e)}<Arrow /></button>
+            ? <Btn disabled={!!wait} onClick={() => run(pay(t.id))}>{`Pay ₹${e.fee}`}</Btn>
             : <p>Your team leader pays for this ticket.</p>)}
           {lead && wait && <p>{wait}</p>}
           <div className="mine__more">
@@ -28,7 +28,6 @@ function Item({ t, mail }: { t: T; mail: string }) {
           </div>
         </div>
       )}
-      {t.paid && preview && <p className="mine__act">Preview. No money was taken.</p>}
       {said && <p className="line__bad" role="alert">{said}</p>}
     </li>
   );
@@ -37,13 +36,13 @@ function Item({ t, mail }: { t: T; mail: string }) {
 export function Tickets() {
   const { me, tickets } = useStore();
   return (
-    <Room title="My tickets" path="/tickets" ask="Sign in to see your tickets.">
+    <Room title="My tickets" ask="Your tickets live here" deck>
       {me && (tickets.length
         ? <ul className="mine">{tickets.map((t) => <Item key={t.id} t={t} mail={me.mail} />)}</ul>
         : (
           <div className="room__ask">
             <p className="heading">No tickets yet. Register for an event and its ticket appears here.</p>
-            <Link className="btn" href="/#events">Browse events<Arrow /></Link>
+            <Btn href="/#events">Browse events</Btn>
           </div>
         ))}
     </Room>

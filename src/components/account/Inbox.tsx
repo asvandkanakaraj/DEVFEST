@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Arrow } from "@/components/ui/Cta";
+import { Btn } from "@/components/ui/Btn";
 import { events, feeOf } from "@/content/events";
 import { studentOf } from "@/lib/college";
 import { answer, eventOf, nameOf, readNotes, useStore, type Note, type Person } from "@/lib/store";
@@ -30,7 +30,7 @@ function Item({ n, people }: { n: Note; people: Person[] }) {
         </dl>
         {n.kind === "invite" && (n.answer
           ? <p className="note__said">{{ accepted: "You joined this team.", declined: "You declined.", closed: "This invitation was withdrawn." }[n.answer]}</p>
-          : <div className="room__act"><button className="btn" onClick={() => say(true)}>Accept<Arrow /></button><button className="quiet" onClick={() => say(false)}>Decline</button></div>)}
+          : <div className="room__act"><Btn onClick={() => say(true)}>Accept</Btn><Btn tone="line" onClick={() => say(false)}>Decline</Btn></div>)}
         {(n.answer === "accepted" || n.kind === "accepted") && <Link className="quiet" href="/tickets">See the ticket</Link>}
         {bad && <p className="line__bad" role="alert">{bad}</p>}
       </div>
@@ -46,7 +46,7 @@ export function Inbox() {
     if (mail) void readNotes();
   }, [mail, notes.length]);
   return (
-    <Room title="Inbox" path="/inbox" ask="Sign in to see your invitations.">
+    <Room title="Inbox" ask="Your team is calling">
       {me && (notes.length
         ? <ul className="notes">{notes.map((n) => <Item key={n.id} n={n} people={people} />)}</ul>
         : <p className="heading room__ask">Nothing here yet. When a team leader invites you, it shows up here.</p>)}

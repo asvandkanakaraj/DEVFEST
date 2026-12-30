@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Btn } from "@/components/ui/Btn";
 import { studentOf } from "@/lib/college";
 import { signOut, useStore } from "@/lib/store";
 import { Details } from "./Details";
@@ -13,13 +14,13 @@ export function Profile() {
   const router = useRouter();
   const s = me && studentOf(me.mail);
   return (
-    <Room title="Profile" path="/profile" ask="Sign in to see your profile.">
+    <Room title="Profile" ask="Your profile starts here">
       {me && s && (
         <Details key={me.mail} s={s} start={me} act="Save changes" onDone={() => setSaved(true)}>
-          <button type="button" className="quiet" onClick={async () => {
+          <Btn tone="line" onClick={async () => {
             await signOut();
             router.push("/");
-          }}>Log out</button>
+          }}>Log out</Btn>
           <span role="status">{saved && "Saved."}</span>
         </Details>
       )}

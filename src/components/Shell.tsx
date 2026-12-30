@@ -61,7 +61,7 @@ export function Shell() {
   return (
     <>
       <div ref={bar} className="progress" aria-hidden />
-      {!reduced && <TargetCursor targetSelector="a.btn, button.btn, .header a, summary, .link, .ecard__hit, .browse, .pick label, .quiet, .google, .footer address a" cursorColor="#fc2d92" hideDefaultCursor={false} spinDuration={0} dotSize={0} size={26} cornerSize={9} thickness={2} parallaxOn={false} blendMode="normal" />}
+      {!reduced && <TargetCursor targetSelector=".header nav a, summary, .link, .quiet" cursorColor="#fc2d92" hideDefaultCursor={false} spinDuration={0} dotSize={0} size={26} cornerSize={9} thickness={2} parallaxOn={false} blendMode="normal" />}
     </>
   );
 }

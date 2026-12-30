@@ -1,29 +1,35 @@
 "use client";
 
-import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Footer } from "@/components/sections/Footer";
-import { Arrow } from "@/components/ui/Cta";
 import { preview, useStore } from "@/lib/store";
+import { Deck } from "./Deck";
+import { GoogleButton } from "./GoogleButton";
+import { IdCard } from "./IdCard";
 import { SiteHeader } from "./SiteHeader";
 
-/** The frame of the pages behind the sign-in. `ask`: what to say to someone who is not signed in. */
-export function Room({ title, path, ask, children }: { title: string; path: string; ask: string; children: React.ReactNode }) {
+/** The frame of the pages behind the sign-in. `ask`: the one line for someone who is not signed in. */
+export function Room({ title, ask, deck, children }: { title: string; ask: string; deck?: boolean; children: React.ReactNode }) {
   const { ready, me } = useStore();
   return (
     <>
       <main className="room ink">
         <SiteHeader />
-        <div className="grid12 room__in">
-          <h1 className="display">{title}</h1>
-          {ready && (me ? children : (
-            <div className="room__ask">
-              <p className="heading">{ask}</p>
-              <Link className="btn" href={`/signin?next=${path}`}>Sign in<Arrow /></Link>
+        {ready && !me ? (
+          <div className="grid12 gate">
+            <div className="gate__say">
+              <h1 className="display">{ask}</h1>
+              <GoogleButton />
             </div>
-          ))}
-          {ready && preview && <p className="room__note">Preview. Accounts, tickets and invitations are samples kept in this browser.</p>}
-        </div>
+            {deck ? <Deck /> : <IdCard s={null} name="" roll="" />}
+          </div>
+        ) : (
+          <div className="grid12 room__in">
+            <h1 className="display">{title}</h1>
+            {me && children}
+            {me && preview && <p className="room__note">Preview. Tickets and invitations are samples kept in this browser, and no money is taken.</p>}
+          </div>
+        )}
       </main>
       <Footer />
       <Shell />

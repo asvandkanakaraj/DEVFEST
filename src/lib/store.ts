@@ -30,6 +30,8 @@ const SAMPLE: Person[] = [
 const KEY = "devfest:preview:1";
 const EMPTY: Data = { session: null, people: SAMPLE, tickets: [], notes: [] };
 let data: Data | null = null;
+/** A mail Google just gave us that has no account yet. It is never stored. */
+let arriving: string | null = null;
 const listeners = new Set<() => void>();
 
 function load(): Data {
@@ -70,7 +72,7 @@ export function useStore() {
   const me = d?.people.find((p) => p.mail === d.session) ?? null;
   const notes = me ? d!.notes.filter((n) => n.to === me.mail).sort((a, b) => b.at - a.at) : [];
   return {
-    ready: !!d, me, notes,
+    ready: !!d, me, notes, arriving,
     people: d?.people ?? [],
     tickets: me ? d!.tickets.filter((t) => holds(t, me.mail)) : [],
     all: d?.tickets ?? [],
@@ -84,9 +86,13 @@ export const eventOf = (slug: string) => events.findIndex((e) => e.slug === slug
 
 /* ---- account ---- */
 
-/** Stands in for Google: `mail` is the account chosen there. Signs in, or says that details are still missing. */
+/** `mail` comes from Google. Signs in, or keeps the mail while the details are still missing. */
 export async function signIn(mail: string): Promise<"in" | "new"> {
-  if (!fresh().people.some((p) => p.mail === mail)) return "new";
+  if (!fresh().people.some((p) => p.mail === mail)) {
+    arriving = mail;
+    save({ session: null });
+    return "new";
+  }
   save({ session: mail });
   return "in";
 }
@@ -99,6 +105,7 @@ export async function saveProfile(p: Person): Result {
   const d = fresh(), joined = studentOf(p.mail)?.joined;
   if (!joined) return "Use your Rajalakshmi student mail.";
   if (d.people.some((x) => x.mail !== p.mail && x.roll === p.roll && studentOf(x.mail)?.joined === joined)) return "This roll number is already registered.";
+  arriving = null;
   save({ session: p.mail, people: [...d.people.filter((x) => x.mail !== p.mail), p] });
 }
 
@@ -108,12 +115,12 @@ const note = (t: Ticket, kind: Note["kind"], from: string, to: string): Note => 
 const swap = (d: Data, t: Ticket) => d.tickets.map((x) => (x.id === t.id ? t : x));
 const close = (notes: Note[], id: string, mail?: string) => notes.map((n) => (n.kind === "invite" && n.ticket === id && !n.answer && (!mail || n.to === mail) ? { ...n, answer: "closed" as const } : n));
 
-/** The leader's ticket, with a request to everyone in `mails`. */
+/** The leader's ticket, with a request to everyone in `mails`. Someone on their own pays right here; a team pays once it is complete. */
 export async function createTicket(event: string, team: string, size: number, mails: string[]): Result {
   const d = fresh(), lead = d.session;
   if (!lead) return "Sign in first.";
   if (ticketFor(d.tickets, event, lead)) return "You already have a ticket for this event.";
-  const t: Ticket = { id: newId(), event, team, size, lead, mates: [], paid: false };
+  const t: Ticket = { id: newId(), event, team, size, lead, mates: [], paid: size === 1 };
   save({ tickets: [...d.tickets, t] });
   if (mails.length) return invite(t.id, mails);
 }

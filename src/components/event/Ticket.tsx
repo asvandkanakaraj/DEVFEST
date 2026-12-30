@@ -41,7 +41,7 @@ export function Ticket({ index, ticket: t, draft }: { index: number; ticket?: T;
         </dl>
       </div>
       <div className="pass__stub">
-        <p className="pass__name" data-empty={!lead}>{lead ? nameOf(people, lead) : "Your name"}</p>
+        <p className="pass__name" data-empty={!lead}>{lead ? nameOf(people, lead) : "Unknown"}</p>
         {size > 1 && (
           <>
             <p className="pass__more">{team || "Your team"}</p>

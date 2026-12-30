@@ -6,6 +6,7 @@ import { board } from "@/lib/grid";
 import { noise1, type Box, type Fracture, type Pt, type Shard } from "@/lib/voronoi";
 import { canvasFont } from "@/lib/type";
 import { MAX_PTS, backFrag, backVert, shardFrag, shardVert } from "./shatter-shaders";
+import { drawFaces } from "./card-faces";
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const span = (x: number, a: number, b: number) => clamp((x - a) / (b - a));
@@ -15,6 +16,16 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 const ORDER = [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7];
 
 export type SceneLabel = { name: string; workshop: boolean };
+
+const texture = (c: HTMLCanvasElement) => {
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = false;
+  t.colorSpace = THREE.NoColorSpace;
+  t.premultiplyAlpha = false;
+  t.generateMipmaps = false;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  return t;
+};
 
 /** The pinned glass scene. `progress` (0 to 1) is set by the scroll; everything follows from it. */
 export class ShatterScene {
@@ -64,18 +75,18 @@ export class ShatterScene {
       uPink: { value: col("--pink") },
       uDigit: { value: null },
       uArt: { value: null },
+      uFace: { value: null },
       uReveal: { value: 0 },
       uCrack: { value: 0 },
       uInset: { value: 0 },
       uReach: { value: 1 },
       uNumber: { value: 0 },
       uNumY: { value: 0 },
-      uAmb: { value: 0 },
       uHub: { value: new THREE.Vector2() },
     };
   }
 
-  layout(W: number, H: number, num: Box, glass: Fracture, labels: SceneLabel[], font: string, headingPx: number) {
+  layout(W: number, H: number, num: Box, glass: Fracture, labels: SceneLabel[], font: string, headingPx: number, faces: HTMLElement[]) {
     const { shards, splinters } = glass;
     this.shared.uHub.value.set(...glass.hub);
     this.numH = num.h;
@@ -99,6 +110,8 @@ export class ShatterScene {
 
     this.shared.uArt.value?.dispose();
     this.shared.uArt.value = this.drawArt(W, H, dpr, shards, labels, headingPx);
+    this.shared.uFace.value?.dispose();
+    this.shared.uFace.value = texture(drawFaces(faces, cards, W, H, dpr));
 
     this.scene.clear();
     this.meshes.forEach((m) => m.material.dispose());
@@ -136,6 +149,7 @@ export class ShatterScene {
             uPiv: { value: new THREE.Vector2(...s.c) },
             uPos: { value: new THREE.Vector2(...s.c) },
             uCard: { value: new THREE.Vector2(hw, hh) },
+            uTo: { value: new THREE.Vector3(...this.pieces[i].to, k) },
             uMorph: { value: 0 },
             uWords: { value: 1 },
             uScale: { value: 1 },
@@ -191,13 +205,7 @@ export class ShatterScene {
         x.fillText("Workshop", tx, y + fs * 1.1);
       }
     });
-    const t = new THREE.CanvasTexture(c);
-    t.flipY = false;
-    t.colorSpace = THREE.NoColorSpace;
-    t.premultiplyAlpha = false;
-    t.generateMipmaps = false;
-    t.minFilter = t.magFilter = THREE.LinearFilter;
-    return t;
+    return texture(c);
   }
 
   private draw(dt: number) {
@@ -215,7 +223,6 @@ export class ShatterScene {
     const ptr = u.uPtr.value as THREE.Vector2;
     if (ptr.x > 5000 || this.pointer.x > 5000) ptr.set(this.pointer.x, this.pointer.y);
     else ptr.lerp(this.pointer as THREE.Vector2, e);
-    u.uAmb.value = smooth(clamp(this.sort * 1.6));
     this.meshes.forEach((m, i) => {
       const a = m.material.uniforms;
       const s = this.state[i];
@@ -224,7 +231,7 @@ export class ShatterScene {
       const hump = Math.sin(Math.PI * through);
       s.hover += ((this.hover === i ? 1 : 0) - s.hover) * e;
       const c = a.uC.value as THREE.Vector2;
-      const at = this.cards ? (a.uPos.value as THREE.Vector2) : c, lean = this.cards ? 0.2 : 0.16;
+      const at = this.cards ? (a.uPos.value as THREE.Vector2) : c, lean = this.cards ? 0 : 0.16;
       const hx = this.hover === i ? clamp((this.pointer.x - at.x) / 300, -1, 1) * lean : 0;
       const hy = this.hover === i ? clamp((this.pointer.y - at.y) / 300, -1, 1) * lean : 0;
       s.words += ((this.cards ? 0 : 1) - s.words) * (this.cards ? e * 0.7 : e * 3);
@@ -243,7 +250,7 @@ export class ShatterScene {
         r1 * (wild * open + 0.7 * kick + 0.25 * hump) * flat + (event ? Math.sin(Math.PI * go) * r2 * 1.6 : 0) + s.tx + Math.sin(t * 0.7 + i) * idle,
         r2 * (wild * open + 0.7 * kick + 0.25 * hump) * flat + s.ty + Math.cos(t * 0.6 + i * 2) * idle,
       );
-      a.uLift.value = -kick * 130 + hump * 110 + (through * 14 + s.hover * 34) * flat + (event ? Math.sin(Math.PI * go) * 120 * (noise1(i, 64) - 0.3) + go * s.hover * 46 : 0);
+      a.uLift.value = -kick * 130 + hump * 110 + (through * 14 + s.hover * 34) * flat + (event ? Math.sin(Math.PI * go) * 120 * (noise1(i, 64) - 0.3) : 0);
       const len = c.length() || 1;
       const out = kick * 26 - hump * 12, q = this.pieces[i];
       const loose = this.rise * (1 - go) * Math.min(1, W / 1200);
@@ -297,6 +304,7 @@ export class ShatterScene {
     this.meshes.forEach((m) => m.material.dispose());
     this.shared.uDigit.value?.dispose();
     this.shared.uArt.value?.dispose();
+    this.shared.uFace.value?.dispose();
     this.quad.dispose();
     this.renderer.dispose();
     release(this.renderer.getContext(), this.renderer.domElement);
