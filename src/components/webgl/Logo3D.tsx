@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { release } from "@/lib/webgl";
 
 const LW = 1248, LH = 535;
 /** Room around the logo for its sides and its swing, as a share of the logo's size. */
@@ -152,6 +153,7 @@ export function Logo3D({ onReady }: { onReady: () => void }) {
       gl.deleteTexture(tex);
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
+      release(gl, cv);
     };
     // onReady only sets a flag
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,3 +1,5 @@
+import { release } from "@/lib/webgl";
+
 /** Draws grains of dust: x, y, brightness and colour (0 white, 1 pink) for each, four numbers a grain. */
 export interface Dust {
   resize(W: number, H: number, dpr: number): void;
@@ -50,6 +52,7 @@ export function makeDust(cv: HTMLCanvasElement, pink: string): Dust & { fast: bo
     dispose() {
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
+      release(gl, cv);
     },
   };
 }

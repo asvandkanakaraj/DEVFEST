@@ -1,14 +1,13 @@
 "use client";
 
-import Image from "next/image";
 import { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { POP, drawFlag, drawMountain } from "@/components/art/mountain";
+import { Footer } from "./Footer";
 import { Title } from "@/components/ui/Title";
 import { Cta } from "@/components/ui/Cta";
-import { site } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -91,15 +90,7 @@ export function Summit() {
           <canvas ref={flag} className="summit__flag" />
         </div>
       </section>
-      <footer className="footer ink">
-        <div className="grid12">
-          <div><Image src="/brand/devs.webp" alt="DEVS" width={446} height={186} /></div>
-          <address>
-            <a className="link" href={`mailto:${site.email}`}>{site.email}</a>
-            <a className="link" href={site.instagram.href} target="_blank" rel="noopener noreferrer">{site.instagram.label}</a>
-          </address>
-        </div>
-      </footer>
+      <Footer />
     </>
   );
 }

@@ -119,15 +119,14 @@ vec3 edge(vec2 p) {
  */
 vec3 pane(vec2 s, vec2 b, float D, vec2 n) {
   float px = clamp(uView.x / 1440., .45, 1.25);
-  float e = clamp(1. - D / (26. * px), 0., 1.);
-  float bend = e * e / sqrt(1.02 - e * e * .96);
-  vec2 off = -n * bend * 34. * px - b * uScale * .07 + uTilt.xy * vec2(90., -90.);
-  float soft = mix(15., 1.5, smoothstep(.0, .5, e));
+  /* a flat bevel all round, cut like crystal: each side is one facet with its own light */
+  float w = 13. * px;
+  float e = smoothstep(w + .7, w - .7, D);
+  vec2 off = -n * e * 46. * px - b * uScale * .07 + uTilt.xy * vec2(90., -90.);
+  float soft = mix(15., 5., e);
   vec3 col = vec3(beyond(s + off * .84, soft).r, beyond(s + off, soft).g, beyond(s + off * 1.18, soft).b);
   /* the middle stays black; only the bent edge shows the strips */
-  col = mix(uInk, col, .75 * smoothstep(.02, .7, e)) + vec3(.022, .021, .024);
-  /* thickness: the light dips before the edge */
-  col *= 1. - .42 * smoothstep(.0, .35, e) * (1. - smoothstep(.45, .95, e));
+  col = mix(uInk, col, .55 * e) + vec3(.022, .021, .024);
   /* a window's soft reflection across the upper left, sliding as the pane turns */
   vec2 q = b / uCard + uTilt * vec2(2.6, 2.6);
   col += .1 * smoothstep(1.5, .1, length(q - vec2(-.75, -1.25))) * (1. - .5 * e);
@@ -139,13 +138,18 @@ vec3 pane(vec2 s, vec2 b, float D, vec2 n) {
   /* rim */
   float key = max(dot(n, normalize(vec2(-.55, -.83))), 0.), back = max(dot(n, normalize(vec2(.55, .83))), 0.);
   float lip = smoothstep(2.6 * px, .5, D);
-  col += vec3(1.) * (pow(e, 3.) * (.1 + .5 * key + .2 * back) + lip * (.2 + .75 * key * key + .4 * back));
+  float groove = smoothstep(1.6 * px, .3, abs(D - w));
+  col += vec3(1.) * (e * (.05 + .26 * key * key + .1 * back) + groove * .16 + lip * (.2 + .6 * key * key + .3 * back));
+  /* two sparks chase each other round the cut */
+  float turn = atan(b.y / uCard.y, b.x / uCard.x) / 6.2832;
+  float lap = fract((turn - uTime * .09 + uSeed) * 2.);
+  col += vec3(1.) * (e * .5 + lip * .6) * exp(-(1. - lap) * 9.) * smoothstep(1., .9, lap);
   /* the pointer is a small lamp */
   vec2 to = uPtr - s;
   float r2 = dot(to, to);
   col += vec3(1.) * (exp(-r2 / 17000.) * .16 + lip * exp(-r2 / 60000.) * .9);
   /* chosen: the pane fills with light, its edges stay glass */
-  return mix(col, vec3(.985, .975, .985) - .05 * smoothstep(.0, 1., length(q) * .6), uHover * (1. - smoothstep(.35, 1., e) * .75));
+  return mix(col, vec3(.985, .975, .985) - .05 * smoothstep(.0, 1., length(q) * .6), uHover * (1. - e * .22));
 }
 void main() {
   vec2 s = screen();
@@ -154,11 +158,12 @@ void main() {
   if (uMorph > 0.) {
     /* the broken outline straightens into a card */
     vec2 b = vL - uPiv;
-    float R = min(uCard.x, uCard.y) * .16;
-    vec2 k = abs(b) - uCard + R;
-    vec2 o = max(k, 0.);
-    float in1 = R - length(o) - min(max(k.x, k.y), 0.);
-    vec2 n = k.x > 0. && k.y > 0. ? normalize(o) : k.x > k.y ? vec2(1., 0.) : vec2(0., 1.);
+    /* square, with two opposite corners cut off; .ecard__in in the styles has the same cut */
+    vec2 k = uCard - abs(b);
+    float in1 = min(k.x, k.y);
+    vec2 n = k.x < k.y ? vec2(1., 0.) : vec2(0., 1.);
+    float slant = b.x * b.y > 0. ? (k.x + k.y - min(uCard.x, uCard.y) * .3) * .7071 : 1e4;
+    if (slant < in1) { in1 = slant; n = vec2(.7071); }
     d = mix(d, in1, uMorph);
     ed.yz = normalize(mix(ed.yz, n * sign(b + 1e-4), uMorph) + 1e-4);
   }

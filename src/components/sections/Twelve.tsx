@@ -1,15 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { EventArt } from "@/components/art/EventArt";
-import { openEvent } from "@/components/ui/EventDialog";
 import type { ShatterScene } from "@/components/webgl/ShatterScene";
-import { events } from "@/content/devfest";
+import { events, hrefOf } from "@/content/events";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { STEP, acts, type Stop } from "@/lib/acts";
 import { numberBox, shatter, weigh, type Box, type Fracture, type Shard } from "@/lib/voronoi";
+import { openEvent, trip } from "@/lib/trip";
 import { loadType, monaFamily } from "@/lib/type";
 import { useWebgl } from "@/lib/webgl";
 import { board } from "@/lib/grid";
@@ -96,13 +97,27 @@ export function Twelve() {
 
   useEffect(() => {
     if (!animated || !wrap.current) return;
-    return acts.add({
+    const off = acts.add({
       el: wrap.current, stops: STOPS,
       seek: (u) => {
         head.current = u;
         sync();
       },
     });
+    // back from an event, or by a link to the events: straight to the cards, everything before them already played
+    if (trip.event !== null || location.hash === "#events") {
+      root.current!.dataset.quick = "true";
+      acts.settle(wrap.current, STOPS.length - 1);
+    }
+    return off;
+  }, [animated]);
+
+  // without the stage the cards are a plain section
+  useEffect(() => {
+    if (animated || trip.event === null) return;
+    document.getElementById("events")?.scrollIntoView();
+    trip.event = null;
+    trip.home?.();
   }, [animated]);
 
   // the timeline is measured in pixels, so it is rebuilt for every view size
@@ -181,6 +196,13 @@ export function Twelve() {
       events.map((e) => ({ name: e.name, workshop: e.kind === "Workshop" })),
       getComputedStyle(document.documentElement).getPropertyValue("--font-anton"), px,
     );
+    if (trip.event === null) return;
+    // let the glass scene draw its first frames before the pane above lets go
+    let raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => {
+      trip.home?.();
+      trip.event = null;
+    })));
+    return () => cancelAnimationFrame(raf);
   }, [ready, fonts, layout]);
 
   const hover = (i: number) => {
@@ -188,7 +210,7 @@ export function Twelve() {
   };
   // reached with the keyboard: play the stage to its end, where the cards stand
   const toCards = () => {
-    if (wrap.current && root.current?.dataset.phase !== "cards") acts.jump(wrap.current, STOPS.length - 1);
+    if (wrap.current && root.current?.dataset.phase !== "cards") acts.settle(wrap.current, STOPS.length - 1);
   };
   const g = layout && board(layout.W, layout.H);
 
@@ -205,8 +227,11 @@ export function Twelve() {
             const clip = layout && s ? `polygon(${inset(s, animated ? 0 : 4).map(([x, y]) => `${(x + layout.W / 2).toFixed(1)}px ${(y + layout.H / 2).toFixed(1)}px`).join(",")})` : undefined;
             return (
               <li key={e.name}>
-                <button type="button" className="shard" tabIndex={animated ? -1 : undefined} style={{ clipPath: clip }} aria-haspopup="dialog"
-                  onClick={() => openEvent(i)} onPointerEnter={() => hover(i)} onPointerLeave={() => hover(-1)}
+                <Link href={hrefOf(i)} prefetch={false} className="shard" tabIndex={animated ? -1 : undefined} style={{ clipPath: clip }}
+                  onNavigate={(ev) => {
+                    ev.preventDefault();
+                    openEvent(i, root.current!.querySelectorAll<HTMLElement>(".shard__in")[i]);
+                  }} onPointerEnter={() => hover(i)} onPointerLeave={() => hover(-1)}
                   >
                   <span className="shard__in" style={at}>
                     {!animated && <EventArt index={i} weight={8} />}
@@ -214,7 +239,7 @@ export function Twelve() {
                     {!animated && e.kind === "Workshop" && <span className="tag" style={{ fontSize: "min(0.75rem, 2.6vw)", paddingBlock: 0 }} aria-hidden>Workshop</span>}
                     <span className="sr-only">, {e.kind}: {e.tagline}</span>
                   </span>
-                </button>
+                </Link>
               </li>
             );
           })}

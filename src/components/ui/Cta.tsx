@@ -1,5 +1,4 @@
 import Magnet from "./Magnet";
-import { cta } from "@/content/devfest";
 
 export function Arrow() {
   return (
@@ -9,12 +8,13 @@ export function Arrow() {
   );
 }
 
-/** The one main action of the page. `href`: an event's own registration page. */
-export function Cta({ href }: { href?: string }) {
+/** The one main action of a page: on the main page it leads to the events, on an event's page to its form. */
+export function Cta({ href = "#events" }: { href?: string }) {
+  const away = href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {};
   return (
     <Magnet padding={50} magnetStrength={4}>
-      <a className="btn" href={href ?? cta.href} target="_blank" rel="noopener noreferrer">
-        {href ? "Register now" : cta.label}
+      <a className="btn" href={href} {...away}>
+        Register now
         <Arrow />
       </a>
     </Magnet>

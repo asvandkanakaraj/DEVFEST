@@ -1,7 +1,9 @@
 /*
  * One line drawing per event, on a 200 x 130 board. Single line weight, single colour, square pixels
- * for the solid parts. Drawn with canvas so the glass texture, the fallback and the dialog share them.
+ * for the solid parts. Drawn with canvas so the glass texture, the cards and the event pages share them.
  */
+import { noise1 } from "@/lib/voronoi";
+
 type C = CanvasRenderingContext2D;
 type P = [number, number];
 
@@ -194,4 +196,28 @@ export function drawEventArt(c: C, i: number, x: number, y: number, w: number, h
   l.strokeStyle = l.fillStyle = color;
   ART[i](l);
   c.drawImage(layer, x + (w - 208 * s) / 2, y + (h - 138 * s) / 2, 208 * s, 138 * s);
+}
+
+/**
+ * Draws event `i` to fill its own canvas, part of the way: `upTo` (0 to 1) draws the lines that far;
+ * `run` draws only a short dash that has travelled so many units along every line.
+ */
+export function traceEventArt(c: C, i: number, weight: number, color: string, { upTo = 1, run }: { upTo?: number; run?: number }) {
+  const { width: w, height: h } = c.canvas, s = Math.min(w / 208, h / 138);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.setTransform(s, 0, 0, s, (w - 200 * s) / 2, (h - 130 * s) / 2);
+  c.lineWidth = weight / s;
+  c.strokeStyle = c.fillStyle = color;
+  const dash = run !== undefined ? [9, 260] : upTo < 1 ? [upTo * 330, 999] : [];
+  c.setLineDash(dash);
+  c.lineDashOffset = run === undefined ? 0 : -(run % 269);
+  // the solid pixels arrive one after another
+  const own = c.fillRect;
+  let n = 0;
+  c.fillRect = (x, y, a, b) => {
+    if (run === undefined && noise1(n++, 7) <= upTo) own.call(c, x, y, a, b);
+  };
+  ART[i](c);
+  c.fillRect = own;
 }

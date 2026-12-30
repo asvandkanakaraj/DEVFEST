@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { release } from "@/lib/webgl";
 import { drawEventArt } from "@/components/art/event-art";
 import { digitField } from "@/lib/digit-sdf";
 import { board } from "@/lib/grid";
@@ -298,6 +299,7 @@ export class ShatterScene {
     this.shared.uArt.value?.dispose();
     this.quad.dispose();
     this.renderer.dispose();
+    release(this.renderer.getContext(), this.renderer.domElement);
   }
 }
 

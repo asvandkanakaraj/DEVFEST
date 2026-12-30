@@ -18,7 +18,7 @@ export function TimelineLayer({ W, H }: { W: number; H: number }) {
             <g className="cal__week">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <text key={d}>{d}</text>)}</g>
             {Array.from({ length: 31 }, (_, i) => (
               <g key={i} className="cal__day">
-                <rect />
+                <rect x={0} y={0} width={0} height={0} />
                 <text>{i + 1}</text>
                 {i < 19 && <path pathLength={1} />}
               </g>

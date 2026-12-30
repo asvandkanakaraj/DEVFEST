@@ -1,23 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 import { EventArt } from "@/components/art/EventArt";
 import { Arrow } from "@/components/ui/Cta";
-import { openEvent } from "@/components/ui/EventDialog";
 import { FitWords } from "@/components/ui/FitWords";
 import PixelTransition from "@/components/ui/PixelTransition";
-import { events, type FestEvent } from "@/content/devfest";
+import { events, hrefOf, type FestEvent } from "@/content/events";
+import { openEvent } from "@/lib/trip";
 
 type Hooks = { onFocus?: () => void; onHover?: (i: number) => void };
 
 function Card({ e, i, onFocus, onHover }: { e: FestEvent; i: number } & Hooks) {
+  const li = useRef<HTMLLIElement>(null);
   const [on, setOn] = useState(false);
   const light = (v: boolean) => {
     setOn(v);
     onHover?.(v ? i : -1);
   };
   return (
-    <li className="ecard" data-on={on} style={{ "--i": i } as React.CSSProperties}>
+    <li ref={li} className="ecard" data-on={on} style={{ "--i": i } as React.CSSProperties}>
       <div className="ecard__in" inert>
         <PixelTransition
           className="ecard__flip" aspectRatio="auto" active={on} gridSize={12} pixelColor="var(--white)" pattern="ripple" randomness={0.4} animationStepDuration={0.2}
@@ -37,8 +39,8 @@ function Card({ e, i, onFocus, onHover }: { e: FestEvent; i: number } & Hooks) {
           }
         />
       </div>
-      <button
-        type="button" className="ecard__hit" aria-haspopup="dialog" aria-label={`${e.name}. ${e.kind}: ${e.tagline}. Open details`}
+      <Link
+        href={hrefOf(i)} className="ecard__hit" aria-label={`${e.name}. ${e.kind}: ${e.tagline}. View event`}
         onPointerEnter={(ev) => ev.pointerType === "mouse" && light(true)}
         onPointerLeave={() => light(false)}
         onFocus={(ev) => {
@@ -47,7 +49,10 @@ function Card({ e, i, onFocus, onHover }: { e: FestEvent; i: number } & Hooks) {
           onFocus?.();
         }}
         onBlur={() => light(false)}
-        onClick={() => openEvent(i)}
+        onNavigate={(ev) => {
+          ev.preventDefault();
+          openEvent(i, li.current!);
+        }}
       />
     </li>
   );
@@ -56,5 +61,5 @@ function Card({ e, i, onFocus, onHover }: { e: FestEvent; i: number } & Hooks) {
 /** Twelve cards on one view. The panes themselves are drawn by the glass scene behind; these are the
  * words on them. `onFocus`: a card was reached with the keyboard. */
 export function EventCards({ style, ...hooks }: { style?: React.CSSProperties } & Hooks) {
-  return <ul className="ecards__grid" style={style}>{events.map((e, i) => <Card key={e.name} e={e} i={i} {...hooks} />)}</ul>;
+  return <ul id="events-cards" className="ecards__grid" style={style}>{events.map((e, i) => <Card key={e.name} e={e} i={i} {...hooks} />)}</ul>;
 }

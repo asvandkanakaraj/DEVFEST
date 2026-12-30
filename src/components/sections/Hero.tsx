@@ -6,10 +6,11 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import type { CityField } from "@/components/webgl/CityField";
+import { SiteHeader } from "@/components/account/SiteHeader";
 import { Cta } from "@/components/ui/Cta";
-import Shuffle from "@/components/ui/Shuffle";
 import { site } from "@/content/devfest";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { trip, whenShown } from "@/lib/trip";
 import { useWebgl } from "@/lib/webgl";
 
 gsap.registerPlugin(useGSAP);
@@ -25,6 +26,17 @@ export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
   const reduced = useReducedMotion();
   const webgl = useWebgl();
   const [solid, setSolid] = useState(false);
+  // coming back from an event, the city is out of sight: it is built once the cards are in view again
+  const [away, setAway] = useState(() => trip.event !== null);
+  useEffect(() => {
+    if (!away) return;
+    let late = 0;
+    const off = whenShown(() => (late = window.setTimeout(() => setAway(false), 1600)));
+    return () => {
+      off();
+      clearTimeout(late);
+    };
+  }, [away]);
 
   useImperativeHandle(ref, () => ({
     seek: (p) => {
@@ -51,7 +63,7 @@ export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
 
   useEffect(() => {
     const el = root.current, cv = canvas.current;
-    if (!webgl || !el || !cv) return;
+    if (!webgl || away || !el || !cv) return;
     let gone = false;
     let ro: ResizeObserver | undefined, io: IntersectionObserver | undefined;
     const at = (e: MouseEvent) => {
@@ -102,7 +114,7 @@ export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
       field.current?.dispose();
       field.current = null;
     };
-  }, [webgl, reduced]);
+  }, [webgl, reduced, away]);
 
   useGSAP(
     () => {
@@ -116,20 +128,11 @@ export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
   return (
     <section ref={root} className="hero ink">
       <canvas ref={canvas} aria-hidden />
-      <header className="header">
-        <nav aria-label="Main">
-          {site.nav.map((n) => (
-            <a key={n.href} className="link" href={n.href} aria-label={n.label}>
-              <Shuffle text={n.label} tag="span" className="nav__t" shuffleDirection="up" duration={0.28} stagger={0.02} shuffleTimes={1} animationMode="evenodd" triggerOnHover respectReducedMotion />
-            </a>
-          ))}
-        </nav>
-        <Image className="header__logo" src="/brand/devs.webp" alt="DEVS. Code. Coffee. Repeat." width={446} height={186} loading="eager" />
-      </header>
+      <SiteHeader home />
       <div className="grid12 hero__copy">
         <h1 className="hero__logo" data-solid={solid}>
           <Image src="/brand/devfest.webp" alt="DevFest 2027" width={1248} height={535} preload sizes="(min-width: 64rem) 58vw, 92vw" />
-          {webgl && <Logo3D onReady={() => setSolid(true)} />}
+          {webgl && !away && <Logo3D onReady={() => setSolid(true)} />}
         </h1>
         <p className="heading hero__tag">
           {site.tagline.split(" ").map((w, i) => <span key={i} data-word>{w} </span>)}

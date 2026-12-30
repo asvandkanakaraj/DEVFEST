@@ -69,6 +69,9 @@ class Acts {
     return () => {
       live.tween?.kill();
       this.acts = this.acts.filter((a) => a !== live);
+      if (this.acts.length) return;
+      this.drop();
+      this.hold = this.free = false;
     };
   }
 
@@ -124,6 +127,7 @@ class Acts {
    * event itself, so a slow frame does not look like a pause.
    */
   blocks(when: number, delta: number) {
+    if (!this.acts.length) return false;
     const pause = when - this.wheel;
     this.wheel = when;
     this.feel(Math.abs(delta), pause);
@@ -171,17 +175,34 @@ class Acts {
     this.acts.forEach((a) => a.tween?.timeScale(pace));
   }
 
-  /** Goes straight to stop `k` of the act on `el`. */
-  jump(el: HTMLElement, k: number) {
+  /** Stands at stop `k` of the act on `el` at once, with nothing left to play. */
+  settle(el: HTMLElement, k: number) {
     const p = this.places().find((q) => q.act.el === el && q.k === k);
-    if (p) scroller.lenis?.scrollTo(p.y, { ...glide, force: true });
+    if (!p) return;
+    window.scrollTo({ top: p.y, behavior: "instant" });
+    this.land();
   }
 
-  /** The end of a glide: whatever stop is here plays to its place. */
-  land() {
+  /**
+   * Straight to a section, for the menu: nothing plays on the way, every act stands as if it had been
+   * watched. False if there are no acts, so the page may scroll as usual.
+   */
+  leap(target: Element) {
+    if (!this.acts.length) return false;
+    this.drop();
+    this.hold = false;
+    const y = Math.round(target.getBoundingClientRect().top + window.scrollY);
+    window.scrollTo({ top: y, behavior: "instant" });
+    this.land();
+    // last: it reports a scroll at once, which would set off a move if the new place were not known yet
+    scroller.lenis?.scrollTo(y, { immediate: true, force: true });
+    return true;
+  }
+
+  private land() {
     this.at = this.nearest(window.scrollY);
     this.free = this.beyond(window.scrollY);
-    this.show(this.at, 0.9);
+    this.show(this.at, 0);
   }
 
   private places(): Place[] {
@@ -214,12 +235,6 @@ class Acts {
         this.pivot = this.seen.y;
       }
       this.seen = { y, t };
-    }
-    if (lenis.userData.glide) {
-      const n = this.nearest(y);
-      if (n !== this.at) this.show((this.at = n), 0.5);
-      this.free = this.beyond(y);
-      return;
     }
     if (this.beyond(y)) {
       // a long swipe can run past the last stop before its move was seen
@@ -330,5 +345,3 @@ class Acts {
 }
 
 export const acts = new Acts();
-/** Options for a scroll that passes over the stops without halting at them. */
-export const glide = { duration: 1.6, userData: { glide: true }, onComplete: () => acts.land() };

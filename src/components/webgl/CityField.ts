@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { noise1 } from "@/lib/voronoi";
+import { release } from "@/lib/webgl";
 import { SEA, bridge, bridgeFrag, bridgeVert, seaFrag, seaVert } from "./bay";
 import { palmFrag, palmVert, palms } from "./palm";
 import { buildCity, cityFrag, type Tower } from "./towers";
@@ -569,5 +570,6 @@ export class CityField {
     this.stop();
     this.trash.forEach((t) => t.dispose());
     this.renderer.dispose();
+    release(this.renderer.getContext(), this.renderer.domElement);
   }
 }
