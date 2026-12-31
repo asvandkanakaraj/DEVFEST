@@ -23,7 +23,7 @@ export function AccountBar() {
 
 /** `home`: on the main page, whose links cut to its sections. */
 export function SiteHeader({ home = false }: { home?: boolean }) {
-  const logo = <Image className="header__logo" src="/brand/devs.webp" alt="DEVS. Code. Coffee. Repeat." width={446} height={186} loading="eager" />;
+  const logo = <Image className="header__logo" src="/devfest/brand/devs.webp" alt="DEVS. Code. Coffee. Repeat." width={446} height={186} loading="eager" />;
   return (
     <header className="header" data-home={home}>
       <nav aria-label="Main">

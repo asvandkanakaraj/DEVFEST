@@ -29,6 +29,9 @@ const frames = (n: number, then: () => void) => {
 };
 const FADE = 0.26;
 
+/** The address without /devfest, the same as usePathname() gives. */
+const pathNow = () => location.pathname.replace(/^\/devfest(?=\/|$)/, "") || "/";
+
 /**
  * Between the cards and an event's page: everything but the event's drawing goes dark, the page changes,
  * and the drawing glides to its place on the new page.
@@ -45,7 +48,7 @@ export function Trip() {
   useEffect(() => {
     const el = root.current!;
     const dark = el.querySelector<HTMLElement>(".trip__dark")!, line = el.querySelector<HTMLElement>(".trip__art")!;
-    let film: gsap.core.Timeline | undefined, here = location.pathname, goal = "", full = false, spare = 0, at = middle();
+    let film: gsap.core.Timeline | undefined, here = pathNow(), goal = "", full = false, spare = 0, at = middle();
 
     const draw = (r: Rect) => {
       at = r;
@@ -153,8 +156,8 @@ export function Trip() {
     // the browser's own back button: it is dark at once, then the same arrival
     const pop = () => {
       const i = eventAt(here);
-      if (location.pathname === here) return;
-      if (location.pathname === "/" && i >= 0) {
+      if (pathNow() === here) return;
+      if (pathNow() === "/" && i >= 0) {
         trip.event = i;
         if (calm()) return;
         begin(i, "/", middle());

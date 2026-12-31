@@ -5,7 +5,7 @@ export function Footer() {
   return (
     <footer className="footer ink">
       <div className="grid12">
-        <div><Image src="/brand/devs.webp" alt="DEVS" width={446} height={186} /></div>
+        <div><Image src="/devfest/brand/devs.webp" alt="DEVS" width={446} height={186} /></div>
         <address>
           <a href={`mailto:${site.email}`} aria-label={`Mail ${site.email}`}>
             <svg viewBox="0 0 32 32" aria-hidden><path d="M3 6.5h26v19H3zM3 7l13 10.5L29 7" /></svg>

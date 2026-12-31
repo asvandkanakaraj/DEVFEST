@@ -40,7 +40,7 @@ export function EventHero({ index }: { index: number }) {
       <header className="ev__top">
         <Browse index={index} className="browse--fixed" />
         <AccountBar />
-        <Image className="header__logo" src="/brand/devs.webp" alt="DEVS. Code. Coffee. Repeat." width={446} height={186} loading="eager" />
+        <Image className="header__logo" src="/devfest/brand/devs.webp" alt="DEVS. Code. Coffee. Repeat." width={446} height={186} loading="eager" />
       </header>
       <div className="grid12 ev__main">
         <div className="ev__copy">

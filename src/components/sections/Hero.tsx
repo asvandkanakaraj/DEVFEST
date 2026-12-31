@@ -131,7 +131,7 @@ export function Hero({ ref }: { ref: Ref<HeroHandle> }) {
       <SiteHeader home />
       <div className="grid12 hero__copy">
         <h1 className="hero__logo" data-solid={solid}>
-          <Image src="/brand/devfest.webp" alt="DevFest 2027" width={1248} height={535} preload sizes="(min-width: 64rem) 58vw, 92vw" />
+          <Image src="/devfest/brand/devfest.webp" alt="DevFest 2027" width={1248} height={535} preload sizes="(min-width: 64rem) 58vw, 92vw" />
           {webgl && !away && <Logo3D onReady={() => setSolid(true)} />}
         </h1>
         <p className="heading hero__tag">

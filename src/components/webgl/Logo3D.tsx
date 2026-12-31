@@ -143,7 +143,7 @@ export function Logo3D({ onReady }: { onReady: () => void }) {
       run();
       onReady();
     };
-    img.src = "/brand/devfest-face.webp";
+    img.src = "/devfest/brand/devfest-face.webp";
     return () => {
       gone = true;
       cancelAnimationFrame(raf);
