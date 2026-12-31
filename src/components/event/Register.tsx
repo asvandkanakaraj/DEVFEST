@@ -6,7 +6,7 @@ import { Avatar } from "@/components/account/Avatar";
 import { Btn } from "@/components/ui/Btn";
 import { events } from "@/content/events";
 import { prefixOf, studentOf } from "@/lib/college";
-import { createTicket, invite, nameOf, preview, ticketFor, useStore, withdraw, type Ticket as T } from "@/lib/store";
+import { createTicket, invite, nameOf, preview, registrationOpen, ticketFor, useStore, withdraw, type Ticket as T } from "@/lib/store";
 import { TeamPicker } from "./TeamPicker";
 import { Ticket } from "./Ticket";
 
@@ -41,6 +41,18 @@ function Team({ t, name }: { t: T; name: string }) {
 }
 
 export function Register({ index }: { index: number }) {
+  if (registrationOpen) return <Form index={index} />;
+  return (
+    <section id="register" className="ev__sec reg ink" aria-labelledby="register-title">
+      <div className="grid12">
+        <h2 id="register-title" className="display">Register</h2>
+        <div className="reg__form"><p className="reg__ask">Registration opens soon.</p></div>
+      </div>
+    </section>
+  );
+}
+
+function Form({ index }: { index: number }) {
   const e = events[index], { min, max } = e.team;
   const { me, tickets, notes, people } = useStore();
   const [size, setSize] = useState(min);

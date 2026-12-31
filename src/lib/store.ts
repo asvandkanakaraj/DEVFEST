@@ -11,6 +11,8 @@ import { studentOf } from "./college";
  * student. Any address with ?as=<mail of a sample classmate> shows the site as that person instead.
  */
 export const preview = true;
+/** Closed until the backend is connected: the tickets made here are samples, and somebody could take one for real. */
+export const registrationOpen: boolean = false;
 
 export type Person = { mail: string; name: string; /** The seven digits after 2116 and the year. */ roll: string };
 export type Mate = { mail: string; state: "sent" | "joined" };

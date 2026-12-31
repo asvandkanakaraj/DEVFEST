@@ -4,12 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import Shuffle from "@/components/ui/Shuffle";
 import { site } from "@/content/devfest";
-import { useStore } from "@/lib/store";
+import { registrationOpen, useStore } from "@/lib/store";
 import { Avatar } from "./Avatar";
 
 /** The inbox and the person. */
 export function AccountBar() {
   const { ready, me, waiting } = useStore();
+  if (!registrationOpen) return null; // the person signed in is a sample
   return (
     <div className="acct" data-ready={ready}>
       {me && <Link href="/inbox" className="acct__inbox" aria-label={waiting ? `Inbox, ${waiting} new` : "Inbox"}>
