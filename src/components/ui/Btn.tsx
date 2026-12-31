@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { onMainSite } from "@/lib/api";
 
 export const ARROW = "M7 17 17 7M8.5 7H17v8.5";
 export function Arrow() {
@@ -25,7 +26,7 @@ export function Btn({ children, href, tone = "pink", disabled, onClick, classNam
   );
   const look = `btn btn--${tone} ${className}`;
   if (!href) return <button className={look} type={onClick ? "button" : "submit"} disabled={disabled} onClick={onClick}>{inner}</button>;
-  // the shell turns "#" links into cuts or smooth scrolls
-  if (href.startsWith("#")) return <a className={look} href={href}>{inner}</a>;
+  // the shell turns "#" links into cuts or smooth scrolls; the main website is another project
+  if (href.startsWith("#") || onMainSite(href)) return <a className={look} href={href}>{inner}</a>;
   return <Link className={look} href={href}>{inner}</Link>;
 }

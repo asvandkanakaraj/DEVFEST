@@ -5,6 +5,8 @@
 export const sampleDetails = true;
 
 export type FestEvent = {
+  /** The backend's number for it. While it is missing the event is found by its name. */
+  id?: number;
   slug: string;
   name: string;
   kind: "Event" | "Workshop";

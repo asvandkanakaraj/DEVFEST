@@ -8,8 +8,9 @@ import { AccountBar } from "@/components/account/SiteHeader";
 import { LiveArt } from "@/components/art/LiveArt";
 import { Browse } from "@/components/ui/Browse";
 import { Cta } from "@/components/ui/Cta";
-import { events, feeOf, sampleDetails, teamOf } from "@/content/events";
+import { feeOf, sampleDetails, teamOf } from "@/content/events";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useShown } from "@/lib/store";
 import { whenShown } from "@/lib/trip";
 
 gsap.registerPlugin(useGSAP);
@@ -17,7 +18,7 @@ gsap.registerPlugin(useGSAP);
 export function EventHero({ index }: { index: number }) {
   const root = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
-  const e = events[index];
+  const e = useShown(index);
   const facts = [["When", e.when], ["Where", e.where], ["Team", teamOf(e)], ["Entry", feeOf(e)], ["Prize", e.prize]].filter((f): f is [string, string] => !!f[1]);
   useGSAP(
     () => {

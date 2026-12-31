@@ -1,176 +1,139 @@
-import { useSyncExternalStore } from "react";
-import { events } from "@/content/events";
-import { studentOf } from "./college";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { events, type FestEvent } from "@/content/events";
+import { api, ApiError } from "./api";
 
 /*
- * Accounts, tickets and invitations. PREVIEW: everything lives in this browser, no mail is sent and no
- * money moves. The backend replaces the bodies of the functions below; each already returns a promise
- * with an error in words, or nothing when it worked. The pages use only this file.
- * Signing in and creating an account happen on the main DEVS REC website, so this site has no page for
- * either: everyone here counts as signed in. Until that website hands over the real person, it is a sample
- * student. Any address with ?as=<mail of a sample classmate> shows the site as that person instead.
+ * Who is signed in, and their registrations and teams, all from the backend (openapi.json). Signing in,
+ * the profile, tickets, answering invitations and payment are the main website's job.
  */
-export const preview = true;
-/** Closed until the backend is connected: the tickets made here are samples, and somebody could take one for real. */
-export const registrationOpen: boolean = false;
 
-export type Person = { mail: string; name: string; /** The seven digits after 2116 and the year. */ roll: string };
-export type Mate = { mail: string; state: "sent" | "joined" };
-export type Ticket = { id: string; event: string; team: string; /** People, leader included. */ size: number; lead: string; mates: Mate[]; paid: boolean };
-export type Note = {
-  id: string; to: string; from: string; kind: "invite" | "accepted" | "declined" | "left" | "cancelled";
-  ticket: string; event: string; team: string; at: number; seen: boolean; answer?: "accepted" | "declined" | "closed";
-};
-type Data = { session: string; people: Person[]; tickets: Ticket[]; notes: Note[] };
-type Result = Promise<string | void>;
+export type User = { id: number; email: string; name: string; role: string; roll_no: string | null; department: string | null; year: number | null };
+export type Remote = { id: number; name: string; event_date: string; event_start_time: string; event_end_time: string; venue_name: string; min_team_size: number; max_team_size: number; registration_fee: number };
+export type Registration = { registered: boolean; status: "PENDING" | "CONFIRMED" | "CANCELLED" | null };
+export type Member = { invitation_id: number | null; user_id: number; name: string; email: string; status: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" };
+export type Team = { is_lead: boolean; lead: { id: number; name: string; email: string }; members: Member[]; can_register: boolean };
+export type Found = { id: number; name: string; email: string; department: string; year: number };
 
-/** The invented student who is signed in, then invented classmates, so the search has someone to find. */
-const SAMPLE: Person[] = [
-  ["student.k.2025.aids", "STUDENT"],
-  ["nova.s.2025.aids", "NOVA"], ["pixel.r.2025.aids", "PIXEL"], ["orbit.m.2025.cse", "ORBIT"], ["comet.a.2024.cse", "COMET"],
-  ["ember.v.2024.aiml", "EMBER"], ["atlas.p.2023.ece", "ATLAS"], ["indigo.t.2025.eee", "INDIGO"], ["juno.b.2026.it", "JUNO"],
-  ["cobalt.n.2024.csbs", "COBALT"], ["marble.g.2026.aids", "MARBLE"], ["quartz.d.2023.mech", "QUARTZ"], ["saffron.l.2025.aiml", "SAFFRON"],
-  ["willow.c.2024.csd", "WILLOW"], ["zephyr.h.2025.ece", "ZEPHYR"], ["onyx.j.2026.cse", "ONYX"], ["lumen.f.2023.bme", "LUMEN"],
-].map(([m, name], i) => ({ mail: `${m}@rajalakshmi.edu.in`, name, roll: String(9990000 + i) }));
-
-const KEY = "devfest:preview:1";
-const EMPTY: Data = { session: SAMPLE[0].mail, people: SAMPLE, tickets: [], notes: [] };
-let data: Data | null = null;
+type Session = { state: "loading" | "in" | "out" | "down"; user: User | null; unread: number; list: Remote[] };
+const LOADING: Session = { state: "loading", user: null, unread: 0, list: [] };
+let session = LOADING;
+let asked = false;
 const listeners = new Set<() => void>();
 
-function load(): Data {
+async function load() {
+  asked = true;
+  let next: Session;
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) ?? "null") as Data | null;
-    if (d && [d.people, d.tickets, d.notes].every(Array.isArray)) {
-      const people = [...SAMPLE.filter((s) => !d.people.some((p) => p.mail === s.mail)), ...d.people];
-      return { ...d, people, session: people.some((p) => p.mail === d.session) ? d.session : EMPTY.session };
+    const me = await api<{ authenticated: boolean; user: User | null }>("/auth/me");
+    if (!me.authenticated || !me.user) next = { ...LOADING, state: "out" };
+    else {
+      const [list, notes] = await Promise.all([
+        api<{ items: Remote[] }>("/events/active?page_size=100"),
+        // the count on the inbox is not worth failing the page for
+        api<{ unread_count: number }>("/notifications?unread_only=true&page_size=1").catch(() => null),
+      ]);
+      next = { state: "in", user: me.user, list: list.items, unread: notes?.unread_count ?? 0 };
     }
-  } catch {}
-  return EMPTY;
-}
-/** The first look at the data on this page, as the person in ?as= if there is one. */
-function open(): Data {
-  const d = load(), as = new URLSearchParams(location.search).get("as");
-  if (!as || as === d.session || !d.people.some((p) => p.mail === as)) return d;
-  const next = { ...d, session: as };
-  store(next);
-  return next;
-}
-const now = () => (data ??= open());
-function store(d: Data) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(d));
-  } catch {}
-}
-function save(next: Partial<Data>) {
-  data = { ...now(), ...next };
-  store(data);
+  } catch (e) {
+    next = { ...LOADING, state: e instanceof ApiError && e.status === 401 ? "out" : "down" };
+  }
+  session = next;
   listeners.forEach((l) => l());
 }
 function subscribe(l: () => void) {
-  const other = (e: StorageEvent) => {
-    if (e.key !== KEY && e.key !== null) return;
-    data = null;
-    l();
-  };
+  // back from the main website by the Back button: ask again
+  const back = (e: PageTransitionEvent) => e.persisted && load();
   listeners.add(l);
-  window.addEventListener("storage", other);
+  window.addEventListener("pageshow", back);
   return () => {
     listeners.delete(l);
-    window.removeEventListener("storage", other);
+    window.removeEventListener("pageshow", back);
   };
 }
-/** Another tab may have written since this one last read. */
-const fresh = () => (data = load());
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const retry = load;
+export function useSession() {
+  const s = useSyncExternalStore(subscribe, () => session, () => LOADING);
+  useEffect(() => {
+    if (!asked) void load();
+  }, []);
+  return s;
+}
 
-/** Everything a page shows about the person signed in. `ready` is false until the browser has been asked. */
-export function useStore() {
-  const d = useSyncExternalStore(subscribe, now, () => null);
-  const me = d?.people.find((p) => p.mail === d.session) ?? null;
-  const notes = me ? d!.notes.filter((n) => n.to === me.mail).sort((a, b) => b.at - a.at) : [];
+const plain = (name: string) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+/** The backend's entry for an event: by its number where one is written down, otherwise by its name. */
+const remoteOf = (e: FestEvent, list: Remote[]) => list.find((r) => (e.id ? r.id === e.id : plain(r.name) === plain(e.name)));
+
+/** An event as the pages show it: what the backend knows wins over the written text. */
+export function useShown(index: number): FestEvent {
+  const e = events[index], r = remoteOf(e, useSession().list);
+  if (!r) return e;
+  const [date, time] = e.when.split(", ");
   return {
-    ready: !!d, me, notes,
-    people: d?.people ?? [],
-    tickets: me ? d!.tickets.filter((t) => holds(t, me.mail)) : [],
-    all: d?.tickets ?? [],
-    waiting: notes.filter((n) => (n.kind === "invite" ? !n.answer : !n.seen)).length,
+    ...e,
+    when: `${r.event_date || date}, ${r.event_start_time && r.event_end_time ? `${r.event_start_time} to ${r.event_end_time}` : time}`,
+    where: r.venue_name || e.where,
+    team: { min: r.min_team_size, max: r.max_team_size },
+    // the unit of a fee above zero is the backend's, so only "free" is taken over
+    fee: r.registration_fee ? e.fee : 0,
   };
 }
-const holds = (t: Ticket, mail: string) => t.lead === mail || t.mates.some((m) => m.mail === mail && m.state === "joined");
-export const ticketFor = (tickets: Ticket[], event: string, mail: string) => tickets.find((t) => t.event === event && holds(t, mail));
-export const nameOf = (people: Person[], mail: string) => people.find((p) => p.mail === mail)?.name ?? mail.split("@")[0];
-export const eventOf = (slug: string) => events.findIndex((e) => e.slug === slug);
 
-/* ---- account ---- */
+/** Where the student stands with one event. */
+export type Entry =
+  | { state: "loading" | "signin" | "down" | "closed" }
+  | { state: "open"; remote: Remote; registration: Registration; team: Team | null };
 
-/** Changes the name and the roll number. */
-export async function saveProfile(p: Person): Result {
-  const d = fresh(), joined = studentOf(p.mail)?.joined;
-  if (!joined) return "Use your Rajalakshmi student mail.";
-  if (d.people.some((x) => x.mail !== p.mail && x.roll === p.roll && studentOf(x.mail)?.joined === joined)) return "This roll number is already registered.";
-  save({ people: [...d.people.filter((x) => x.mail !== p.mail), p] });
+async function look(remote: Remote): Promise<Entry> {
+  try {
+    const registration = await api<Registration>(`/events/${remote.id}/registration/me`);
+    const registered = registration.registered && registration.status !== "CANCELLED";
+    // payment is not built on this site
+    if (!registered && remote.registration_fee > 0) return { state: "closed" };
+    let team: Team | null = null;
+    if (!registered && remote.max_team_size > 1) {
+      team = await api<Team>(`/events/${remote.id}/team`).catch((e: ApiError) => {
+        // no team yet is answered with an error
+        if (e.status === 401 || e.status === 0 || e.status >= 500) throw e;
+        return null;
+      });
+    }
+    return { state: "open", remote, registration: { ...registration, registered }, team };
+  } catch (e) {
+    return { state: e instanceof ApiError && e.status === 401 ? "signin" : "down" };
+  }
 }
 
-/* ---- tickets ---- */
+export function useEntry(index: number): { entry: Entry; user: User | null; reload: () => Promise<void> } {
+  const { state, user, list } = useSession();
+  const remote = remoteOf(events[index], list);
+  const [got, setGot] = useState<{ id: number; entry: Entry } | null>(null);
+  const reload = useCallback(async () => {
+    if (!remote) return;
+    setGot({ id: remote.id, entry: await look(remote) });
+  }, [remote]);
+  const unfilled = user?.role === "STUDENT" && (!user.roll_no || !user.department || !user.year);
+  const ask = state === "in" && !unfilled && remote;
+  useEffect(() => {
+    if (!ask) return;
+    let gone = false;
+    look(ask).then((entry) => !gone && setGot({ id: ask.id, entry }));
+    return () => {
+      gone = true;
+    };
+  }, [ask]);
+  const entry: Entry =
+    state === "loading" || state === "down" ? { state }
+    : state === "out" || unfilled ? { state: "signin" }
+    : !remote ? { state: "closed" }
+    : got?.id === remote.id ? got.entry : { state: "loading" };
+  return { entry, user, reload };
+}
 
-const note = (t: Ticket, kind: Note["kind"], from: string, to: string): Note => ({ id: newId(), to, from, kind, ticket: t.id, event: t.event, team: t.team, at: Date.now(), seen: false });
-const swap = (d: Data, t: Ticket) => d.tickets.map((x) => (x.id === t.id ? t : x));
-const close = (notes: Note[], id: string, mail?: string) => notes.map((n) => (n.kind === "invite" && n.ticket === id && !n.answer && (!mail || n.to === mail) ? { ...n, answer: "closed" as const } : n));
+/* ---- actions: each throws an ApiError with the message to show ---- */
 
-/** The leader's ticket, with a request to everyone in `mails`. Someone on their own pays right here; a team pays once it is complete. */
-export async function createTicket(event: string, team: string, size: number, mails: string[]): Result {
-  const d = fresh(), lead = d.session;
-  if (ticketFor(d.tickets, event, lead)) return "You already have a ticket for this event.";
-  const t: Ticket = { id: newId(), event, team, size, lead, mates: [], paid: size === 1 };
-  save({ tickets: [...d.tickets, t] });
-  if (mails.length) return invite(t.id, mails);
-}
-export async function invite(id: string, mails: string[]): Result {
-  const d = fresh(), t = d.tickets.find((x) => x.id === id);
-  if (!t || t.lead !== d.session || t.paid) return "This team can no longer be changed.";
-  const add = mails.filter((m) => m !== t.lead && !t.mates.some((x) => x.mail === m) && d.people.some((p) => p.mail === m));
-  if (t.mates.length + 1 + add.length > t.size) return "That is more people than the team has room for.";
-  const next = { ...t, mates: [...t.mates, ...add.map((mail): Mate => ({ mail, state: "sent" }))] };
-  save({ tickets: swap(d, next), notes: [...d.notes, ...add.map((m) => note(t, "invite", t.lead, m))] });
-}
-/** The leader takes back a request that was not answered yet. */
-export async function withdraw(id: string, mail: string): Result {
-  const d = fresh(), t = d.tickets.find((x) => x.id === id);
-  if (!t || t.lead !== d.session || t.mates.find((m) => m.mail === mail)?.state !== "sent") return "They have already answered.";
-  save({ tickets: swap(d, { ...t, mates: t.mates.filter((m) => m.mail !== mail) }), notes: close(d.notes, id, mail) });
-}
-export async function answer(noteId: string, yes: boolean): Result {
-  const d = fresh(), n = d.notes.find((x) => x.id === noteId), t = d.tickets.find((x) => x.id === n?.ticket), me = d.session;
-  if (!n || n.answer || n.to !== me || !t) return "This invitation is no longer open.";
-  if (yes && ticketFor(d.tickets, t.event, me)) return "You already have a ticket for this event.";
-  const mates = yes ? t.mates.map((m) => (m.mail === me ? { ...m, state: "joined" as const } : m)) : t.mates.filter((m) => m.mail !== me);
-  const said = yes ? "accepted" : "declined";
-  save({ tickets: swap(d, { ...t, mates }), notes: [...d.notes.map((x) => (x.id === noteId ? { ...x, answer: said, seen: true } as Note : x)), note(t, said, me, t.lead)] });
-}
-/** The leader cancels the whole ticket; anyone else leaves the team. */
-export async function leave(id: string): Result {
-  const d = fresh(), t = d.tickets.find((x) => x.id === id), me = d.session;
-  if (!t || !me || t.paid) return "A paid ticket cannot be changed here.";
-  if (t.lead !== me) return save({ tickets: swap(d, { ...t, mates: t.mates.filter((m) => m.mail !== me) }), notes: [...d.notes, note(t, "left", me, t.lead)] });
-  const told = t.mates.filter((m) => m.state === "joined").map((m) => note(t, "cancelled", me, m.mail));
-  save({ tickets: d.tickets.filter((x) => x.id !== id), notes: [...close(d.notes, id), ...told] });
-}
-/** What still stands between a ticket and its payment. */
-export function holdUp(t: Ticket) {
-  const { min } = events[eventOf(t.event)].team, open = t.mates.filter((m) => m.state === "sent").length, short = min - 1 - t.mates.length;
-  if (open) return `Waiting for ${open} ${open === 1 ? "teammate" : "teammates"} to accept.`;
-  if (short > 0) return `Invite ${short} more ${short === 1 ? "teammate" : "teammates"} first.`;
-  return "";
-}
-export async function pay(id: string): Result {
-  const d = fresh(), t = d.tickets.find((x) => x.id === id);
-  if (!t || t.lead !== d.session) return "Only the team leader can pay.";
-  const wait = holdUp(t);
-  if (wait) return wait;
-  save({ tickets: swap(d, { ...t, paid: true }) });
-}
-export async function readNotes() {
-  const d = fresh();
-  if (d.notes.some((n) => n.to === d.session && !n.seen)) save({ notes: d.notes.map((n) => (n.to === d.session ? { ...n, seen: true } : n)) });
-}
+/** Alone without `members`; a team with the numbers of those who accepted. */
+export const register = (event: number, members?: number[]) => api(`/events/${event}/registration`, { method: "POST", body: members && { member_ids: members } });
+export const invite = (event: number, user: number) => api(`/events/${event}/team/invitations`, { method: "POST", body: { user_id: user } });
+export const withdraw = (invitation: number) => api(`/team-invitations/${invitation}`, { method: "DELETE" });
+export const disband = (event: number) => api(`/events/${event}/team`, { method: "DELETE" });
+export const search = (event: number, q: string) => api<Found[]>(`/events/${event}/participants?q=${encodeURIComponent(q)}&limit=5`);

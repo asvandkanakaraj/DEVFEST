@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Avatar } from "@/components/account/Avatar";
 import { site } from "@/content/devfest";
-import { studentOf } from "@/lib/college";
-import { ticketFor, useStore } from "@/lib/store";
+import { DOMAIN, isStudentMail } from "@/lib/college";
+import { search, type Found, type User } from "@/lib/store";
 
 /** Copies or shares a message for a friend who has no account on the main website yet. */
 function InviteLink({ mail, event }: { mail: string; event: string }) {
@@ -22,26 +22,37 @@ function InviteLink({ mail, event }: { mail: string; event: string }) {
   );
 }
 
-/** Finds teammates by mail among the people who have signed in. `room`: how many more fit. */
-export function TeamPicker({ event, slug, picked, taken, room, onPick }: { event: string; slug: string; picked: string[]; taken: string[]; room: number; onPick: (mails: string[]) => void }) {
-  const { me, people, all } = useStore();
+/** Finds teammates by mail among the students the backend knows. `room`: how many more fit. */
+export function TeamPicker({ event, id: eventId, me, picked, taken, room, onPick }: { event: string; id: number; me: User; picked: Found[]; taken: number[]; room: number; onPick: (people: Found[]) => void }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
+  const [got, setGot] = useState<{ q: string; list: Found[]; bad: string }>({ q: "", list: [], bad: "" });
   const id = useId();
   const s = q.trim().toLowerCase();
-  const found = people
-    .filter((p) => p.mail !== me?.mail && !picked.includes(p.mail) && !taken.includes(p.mail) && p.mail.includes(s))
-    .sort((a, b) => +b.mail.startsWith(s) - +a.mail.startsWith(s) || a.mail.localeCompare(b.mail))
-    .slice(0, 5)
-    .map((p) => ({ ...p, busy: !!ticketFor(all, slug, p.mail) }));
-  const typed = studentOf(s), stranger = typed && !people.some((p) => p.mail === typed.mail);
-  const says = !s || found.length || stranger ? "" : s === me?.mail ? "That is you. You are already in." : picked.includes(s) || taken.includes(s) ? "Already on your team." : s.includes("@") && /\.\w{2,}$/.test(s) ? "Only Rajalakshmi student mails can join." : "Nobody signed in matches. Type the full mail to invite them.";
+  useEffect(() => {
+    if (s.length < 2) return;
+    let gone = false;
+    const wait = setTimeout(() => {
+      search(eventId, s).then(
+        (list) => !gone && setGot({ q: s, list, bad: "" }),
+        (e: Error) => !gone && setGot({ q: s, list: [], bad: e.message }),
+      );
+    }, 250);
+    return () => {
+      gone = true;
+      clearTimeout(wait);
+    };
+  }, [eventId, s]);
+  const answered = s.length >= 2 && got.q === s;
+  const found = answered ? got.list.filter((p) => p.id !== me.id && !taken.includes(p.id) && !picked.some((x) => x.id === p.id)) : [];
+  const stranger = answered && !got.bad && !got.list.length && isStudentMail(s) ? s : "";
+  const says = !answered || found.length || stranger ? "" : got.bad ? got.bad : s === me.email.toLowerCase() ? "That is you. You are already in." : got.list.length ? "Already on your team." : s.includes("@") && /\.\w{2,}$/.test(s) && !s.endsWith(DOMAIN) ? "Only Rajalakshmi student mails can join." : "Nobody matches. Type the full mail to invite them.";
   const show = open && room > 0 && found.length > 0;
   const pick = (i: number) => {
     const p = found[i];
-    if (!p || p.busy) return;
-    onPick([...picked, p.mail]);
+    if (!p) return;
+    onPick([...picked, p]);
     setQ("");
     setAt(0);
     setOpen(false);
@@ -50,7 +61,7 @@ export function TeamPicker({ event, slug, picked, taken, room, onPick }: { event
     <div className="find">
       {picked.length > 0 && (
         <ul className="people people--set">
-          {picked.map((m) => <li key={m}><Avatar mail={m} /><span>{m}</span><button type="button" className="chip" aria-label={`Remove ${m}`} onClick={() => onPick(picked.filter((x) => x !== m))}>Remove</button></li>)}
+          {picked.map((m) => <li key={m.id}><Avatar mail={m.email} /><span>{m.email}</span><button type="button" className="chip" aria-label={`Remove ${m.email}`} onClick={() => onPick(picked.filter((x) => x.id !== m.id))}>Remove</button></li>)}
         </ul>
       )}
       {room > 0 ? (
@@ -80,19 +91,16 @@ export function TeamPicker({ event, slug, picked, taken, room, onPick }: { event
           />
           {show && (
             <ul id={`${id}-l`} className="people find__list" role="listbox" aria-label="People">
-              {found.map((p, i) => {
-                const f = studentOf(p.mail);
-                return (
-                  <li key={p.mail} id={`${id}-${i}`} role="option" aria-selected={i === at} aria-disabled={p.busy} data-at={i === at} onPointerMove={() => setAt(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => pick(i)}>
-                    <Avatar mail={p.mail} />
-                    <span><b>{p.mail}</b>{p.busy ? "Already in a team for this event" : f && `${f.year}, ${f.code}`}</span>
-                  </li>
-                );
-              })}
+              {found.map((p, i) => (
+                <li key={p.id} id={`${id}-${i}`} role="option" aria-selected={i === at} data-at={i === at} onPointerMove={() => setAt(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => pick(i)}>
+                  <Avatar mail={p.email} />
+                  <span><b>{p.email}</b>{p.name}, year {p.year}, {p.department}</span>
+                </li>
+              ))}
             </ul>
           )}
           {says && <p className="line__bad" role="status">{says}</p>}
-          {stranger && <InviteLink key={typed.mail} mail={typed.mail} event={event} />}
+          {stranger && <InviteLink key={stranger} mail={stranger} event={event} />}
         </div>
       ) : <p className="find__full">Your team is full.</p>}
     </div>
