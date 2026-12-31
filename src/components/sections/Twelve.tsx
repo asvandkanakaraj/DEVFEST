@@ -235,7 +235,7 @@ export function Twelve() {
                   }} onPointerEnter={() => hover(i)} onPointerLeave={() => hover(-1)}
                   >
                   <span className="shard__in" style={at}>
-                    {!animated && <EventArt index={i} weight={8} />}
+                    {!animated && <EventArt index={i} />}
                     <span className="ecard__name">{e.name}</span>
                     {!animated && e.kind === "Workshop" && <span className="tag" style={{ fontSize: "min(0.75rem, 2.6vw)", paddingBlock: 0 }} aria-hidden>Workshop</span>}
                     <span className="sr-only">, {e.kind}: {e.tagline}</span>

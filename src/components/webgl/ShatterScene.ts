@@ -180,7 +180,7 @@ export class ShatterScene {
     const pink = css.getPropertyValue("--pink"), ink = css.getPropertyValue("--ink"), body = css.getPropertyValue("--font-mona");
     x.setTransform(dpr, 0, 0, dpr, c.width / 2, c.height / 2);
     shards.forEach((s, i) => {
-      drawEventArt(x, i, s.art.x, s.art.y, s.art.w, s.art.h, W < 700 ? 1.3 : 1.7);
+      drawEventArt(x, i, s.art.x, s.art.y, s.art.w, s.art.h);
       const { lines, size } = fitName(x, labels[i].name, s.box.w, s.box.h * 0.32, body, headingPx);
       x.textBaseline = "alphabetic";
       x.fillStyle = "#fff";

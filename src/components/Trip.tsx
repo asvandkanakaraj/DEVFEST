@@ -190,7 +190,7 @@ export function Trip() {
   return (
     <div ref={root} className="trip" hidden aria-hidden>
       <div className="trip__dark" />
-      <EventArt index={art} weight={5} className="trip__art" />
+      <EventArt index={art} className="trip__art" />
     </div>
   );
 }

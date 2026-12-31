@@ -30,7 +30,7 @@ export function Ticket({ index, event: e, lead, size, mates = [], status }: Prop
     <article className="pass" data-status={sure ? "paid" : "unpaid"} aria-label={`${e.name} ticket, ${status.toLowerCase()}`}>
       <div className="pass__main">
         <div className="pass__top"><span>{site.title}</span><span>{e.kind}</span></div>
-        <EventArt index={index} weight={6} color={sure ? "#060507" : "#ffffff"} className="pass__art" />
+        <EventArt index={index} color={sure ? "#060507" : "#ffffff"} className="pass__art" />
         <p className="pass__event">{e.name}</p>
         <dl>
           <div><dt>Date</dt><dd>{date}</dd></div>

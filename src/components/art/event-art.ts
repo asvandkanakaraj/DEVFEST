@@ -1,223 +1,200 @@
 /*
- * One line drawing per event, on a 200 x 130 board. Single line weight, single colour, square pixels
- * for the solid parts. Drawn with canvas so the glass texture, the cards and the event pages share them.
+ * One small flat pixel sign per event: one colour, a softer second tone where two parts meet, and air
+ * around it. Drawn with canvas so the glass texture, the cards and the event pages share it.
  */
 import { noise1 } from "@/lib/voronoi";
 
 type C = CanvasRenderingContext2D;
 type P = [number, number];
 
-const line = (c: C, pts: P[], close = false) => {
-  c.beginPath();
-  pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-  if (close) c.closePath();
-  c.stroke();
-};
-const box = (c: C, x: number, y: number, w: number, h: number) => c.strokeRect(x, y, w, h);
-const dot = (c: C, x: number, y: number, r: number, fill = false) => {
-  c.beginPath();
-  c.arc(x, y, r, 0, Math.PI * 2);
-  if (fill) c.fill();
-  else c.stroke();
-};
-/** A sprite: rows of characters, "#" is a filled pixel. */
-const sprite = (c: C, rows: string[], x: number, y: number, s: number) =>
-  rows.forEach((r, j) => [...r].forEach((ch, i) => ch === "#" && c.fillRect(x + i * s, y + j * s, s * 0.86, s * 0.86)));
+/** The board in pixels, and how much of its box it takes. */
+const W = 42, H = 26, FILL = 0.8;
+/** Front faces: lit, half lit, and a cut that stays dark. */
+const LIT = 1, MID = 2, CUT = 3;
+const TONE = { [LIT]: 1, [MID]: 0.45 };
 
-function maze(c: C) {
-  const iso = (x: number, y: number, z = 0): P => [100 + (x - y) * 11, 12 + (x + y) * 6.2 - z];
-  const walls: [number, number, number, number][] = [
-    [0, 0, 8, 0], [0, 0, 0, 8], [8, 0, 8, 7], [1, 8, 8, 8], [2, 0, 2, 3], [2, 3, 4, 3], [4, 1, 4, 3], [6, 0, 6, 4],
-    [0, 5, 3, 5], [3, 5, 3, 7], [5, 5, 8, 5], [5, 5, 5, 8], [4, 1, 5, 1],
-  ];
-  walls.sort((a, b) => a[0] + a[1] - b[0] - b[1]).forEach(([a, b, d, e]) => {
-    const q = [iso(a, b), iso(d, e), iso(d, e, 12), iso(a, b, 12)];
-    c.save();
-    c.globalCompositeOperation = "destination-out";
-    c.beginPath();
-    q.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.fill();
-    c.restore();
-    line(c, q, true);
-  });
-  const [x, y] = iso(7, 6);
-  c.fillRect(x - 5, y - 9, 10, 10);
-}
-function brand(c: C) {
-  c.beginPath();
-  c.moveTo(18, 108);
-  c.bezierCurveTo(50, 10, 96, 10, 112, 70);
-  c.stroke();
-  line(c, [[18, 108], [44, 20]]);
-  line(c, [[112, 70], [90, 12]]);
-  [[18, 108], [112, 70]].forEach(([x, y]) => c.fillRect(x - 5, y - 5, 10, 10));
-  [[44, 20], [90, 12]].forEach(([x, y]) => dot(c, x, y, 4.5));
-  line(c, [[112, 70], [146, 82], [164, 106], [150, 120], [124, 104]], true);
-  line(c, [[112, 70], [138, 95]]);
-  dot(c, 142, 99, 5);
-  line(c, [[164, 106], [174, 100], [188, 116], [160, 128], [150, 120]]);
-}
-function motion(c: C) {
-  const h = [26, 58, 40, 88, 50, 72, 100];
-  h.forEach((v, i) => {
-    const x = 20 + i * 24;
-    if (i === 3) c.fillRect(x, 118 - v, 16, v);
-    else box(c, x, 118 - v, 16, v);
-  });
-  line(c, [[10, 122], [190, 122]]);
-  c.beginPath();
-  c.moveTo(100, 24);
-  c.bezierCurveTo(108, 4, 136, 4, 148, 36);
-  c.stroke();
-  line(c, [[139, 30], [148, 38], [155, 27]]);
-}
-function bug(c: C) {
-  sprite(c, ["...#...#...", "....#.#....", "#..#####..#", ".#.#.#.#.#.", "..#######..", "###..#..###", "..#######..", ".#.##.##.#.", "#..#####..#", ".....#....."], 61, 20, 7);
-  line(c, [[0, 30], [26, 30], [36, 40], [50, 40]]);
-  line(c, [[0, 100], [30, 100], [44, 86], [54, 86]]);
-  line(c, [[200, 24], [172, 24], [158, 38], [148, 38]]);
-  line(c, [[200, 96], [168, 96], [160, 88], [146, 88]]);
-  line(c, [[100, 130], [100, 98]]);
-  [[52, 40], [56, 86], [146, 38], [144, 88]].forEach(([x, y]) => dot(c, x, y, 3.5));
-}
-function failure(c: C) {
-  [12, 48, 84].forEach((y, j) => {
-    const o = j === 1 ? 12 : 0;
-    box(c, 34 + o, y, 132, 28);
-    [0, 1, 2].forEach((i) => (j === 1 ? c.fillRect(44 + o + i * 13, y + 10, 8, 8) : box(c, 44 + o + i * 13, y + 10, 8, 8)));
-    line(c, [[96 + o, y + 14], [154 + o, y + 14]]);
-  });
-  line(c, [[6, 62], [24, 62], [30, 44], [38, 82], [44, 62]]);
-  [[186, 54], [184, 66], [22, 96], [180, 20]].forEach(([x, y]) => c.fillRect(x, y, 7, 7));
-  line(c, [[100, 112], [100, 124]]);
-  line(c, [[60, 124], [140, 124]]);
-}
-function design(c: C) {
-  dot(c, 72, 54, 42);
-  box(c, 80, 40, 78, 78);
-  line(c, [[118, 10], [186, 118], [50, 118]], true);
-  line(c, [[8, 54], [192, 54]]);
-  line(c, [[72, 4], [72, 124]]);
-  [[80, 40], [158, 40], [80, 118], [158, 118]].forEach(([x, y]) => c.fillRect(x - 4, y - 4, 8, 8));
-}
-function frontend(c: C) {
-  const win = (x: number, y: number) => {
-    c.clearRect(x, y, 98, 74);
-    box(c, x, y, 98, 74);
-    line(c, [[x, y + 14], [x + 98, y + 14]]);
-    [7, 16, 25].forEach((k) => c.fillRect(x + k - 2, y + 5, 4.5, 4.5));
+/** A grid of pixels to paint on. */
+function board() {
+  const g = new Uint8Array(W * H);
+  const set = (x: number, y: number, v: number) => {
+    if (x >= 0 && y >= 0 && x < W && y < H) g[y * W + x] = v;
   };
-  win(10, 8);
-  line(c, [[40, 36], [26, 50], [40, 64]]);
-  win(92, 48);
-  line(c, [[122, 76], [106, 92], [122, 108]]);
-  line(c, [[158, 76], [174, 92], [158, 108]]);
-  line(c, [[147, 74], [133, 110]]);
-  line(c, [[140, 36], [160, 16]]);
-  line(c, [[156, 40], [178, 30]]);
-  line(c, [[126, 32], [132, 8]]);
+  /** Every pixel whose middle passes the test. */
+  const where = (v: number, test: (x: number, y: number) => boolean) => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (test(x + 0.5, y + 0.5)) set(x, y, v);
+  };
+  const rect = (x: number, y: number, w: number, h: number, v = LIT) => where(v, (a, b) => a > x && a < x + w && b > y && b < y + h);
+  const disc = (cx: number, cy: number, r: number, v = LIT, inner = 0) =>
+    where(v, (x, y) => {
+      const d = Math.hypot(x - cx, y - cy);
+      return d <= r && d >= inner;
+    });
+  const poly = (pts: P[], v = LIT) =>
+    where(v, (x, y) => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[j];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      }
+      return inside;
+    });
+  /** A stroke `t` pixels thick through the points. */
+  const line = (pts: P[], t = 2, v = LIT) =>
+    pts.slice(1).forEach(([bx, by], i) => {
+      const [ax, ay] = pts[i], dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy || 1;
+      where(v, (x, y) => {
+        const k = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len));
+        return Math.hypot(x - ax - k * dx, y - ay - k * dy) <= t / 2;
+      });
+    });
+  return { g, rect, disc, poly, line };
 }
-function snake(c: C) {
-  for (let i = 0; i <= 5; i++) line(c, [[40 + i * 24, 5], [40 + i * 24, 125]]);
-  for (let i = 0; i <= 5; i++) line(c, [[40, 5 + i * 24], [160, 5 + i * 24]]);
-  const path: P[] = [[4, 0], [3, 0], [3, 1], [3, 2], [2, 2], [2, 3], [1, 3], [1, 4], [0, 4]];
-  path.forEach(([x, y]) => c.fillRect(44 + x * 24, 9 + y * 24, 16, 16));
-  c.save();
-  c.globalCompositeOperation = "destination-out";
-  c.fillRect(150, 13, 4, 4);
-  c.restore();
-  line(c, [[48, 78], [80, 8]]);
-  line(c, [[60, 84], [92, 14]]);
-  for (let i = 1; i < 6; i++) line(c, [[48 + i * 5.4, 78 - i * 11.8], [60 + i * 5.4, 84 - i * 11.8]]);
+type B = ReturnType<typeof board>;
+
+function maze({ rect }: B) {
+  // outer wall, with a way in at the top left and a way out at the bottom right
+  [[8, 0, 26, 2], [8, 6, 2, 20], [8, 24, 26, 2], [32, 0, 2, 20]].forEach(([x, y, w, h]) => rect(x, y, w, h));
+  [[14, 2, 2, 10], [14, 10, 8, 2], [20, 5, 2, 5], [20, 5, 8, 2], [26, 5, 2, 13], [10, 16, 12, 2], [20, 16, 2, 5], [14, 21, 8, 2], [26, 18, 6, 2]].forEach(([x, y, w, h]) => rect(x, y, w, h));
+  rect(28, 21, 3, 3, MID);
 }
-function startup(c: C) {
-  line(c, [[50, 78], [100, 96], [150, 78], [150, 112], [100, 129], [50, 112]], true);
-  line(c, [[100, 96], [100, 129]]);
-  line(c, [[50, 78], [32, 64], [82, 74]]);
-  line(c, [[150, 78], [168, 64], [118, 74]]);
-  line(c, [[84, 72], [84, 34], [100, 6], [116, 34], [116, 72]]);
-  line(c, [[84, 48], [70, 66], [84, 66]]);
-  line(c, [[116, 48], [130, 66], [116, 66]]);
-  dot(c, 100, 38, 7);
-  [[90, 76], [100, 80], [110, 76]].forEach(([x, y]) => c.fillRect(x - 3, y, 6, 6));
-  [[30, 24], [160, 14], [172, 40], [46, 44]].forEach(([x, y]) => c.fillRect(x, y, 5, 5));
+function brand({ rect, poly, disc, line }: B) {
+  poly([[21, 26], [11, 14], [15, 5], [27, 5], [31, 14]]);
+  line([[21, 26], [21, 14]], 1.4, CUT);
+  disc(21, 13, 2.6, CUT);
+  rect(14, 0, 14, 4, MID);
 }
-function casefile(c: C) {
-  for (let i = 0; i < 6; i++) {
-    c.beginPath();
-    c.ellipse(82, 62, 7 + i * 8, 9 + i * 9, -0.2, Math.PI * (0.92 - i * 0.04), Math.PI * (2.1 + (i % 2) * 0.35));
-    c.stroke();
-  }
-  line(c, [[76, 66], [82, 92]]);
-  dot(c, 126, 68, 32);
-  line(c, [[150, 92], [186, 126]]);
-  line(c, [[156, 87], [191, 120]]);
-  line(c, [[112, 54], [140, 82]]);
-  line(c, [[140, 54], [112, 82]]);
+function motion({ rect, poly }: B) {
+  rect(5, 17, 6, 7, MID);
+  rect(13, 12, 6, 12);
+  rect(21, 15, 6, 9, MID);
+  rect(29, 6, 6, 18);
+  rect(3, 24, 36, 2);
+  poly([[4, 1], [4, 11], [12, 6]]);
 }
-function hacking(c: C) {
-  box(c, 24, 8, 152, 114);
-  line(c, [[24, 24], [176, 24]]);
-  sprite(c, ["..#####..", ".##...##.", ".#.....#.", ".#.....#.", "#########", "####.####", "###...###", "####.####", "####.####", "#########"], 73, 38, 6.4);
-  line(c, [[36, 40], [44, 46], [36, 52]]);
-  line(c, [[50, 53], [60, 53]]);
-  [62, 74, 86].forEach((y, i) => line(c, [[36, y], [52 + i * 4, y]]));
-  [44, 56, 68, 80].forEach((y, i) => line(c, [[142 + (i % 2) * 6, y], [164, y]]));
-}
-function agent(c: C) {
-  box(c, 62, 34, 76, 58);
-  line(c, [[100, 34], [100, 18]]);
-  c.fillRect(95, 8, 10, 10);
-  c.fillRect(78, 52, 13, 13);
-  c.fillRect(109, 52, 13, 13);
-  line(c, [[82, 78], [118, 78]]);
-  [[22, 26], [18, 100], [178, 26], [182, 100]].forEach(([x, y]) => {
-    dot(c, x, y, 9);
-    line(c, [[x + (x < 100 ? 9 : -9), y], [x < 100 ? 44 : 156, y], [x < 100 ? 62 : 138, y < 60 ? 50 : 76]]);
+function bug({ disc, line, rect }: B) {
+  [[[15, 11], [8, 8], [6, 3]], [[14, 15], [5, 15]], [[15, 19], [8, 21], [6, 25]]].forEach((leg) => {
+    line(leg as P[], 1.8, MID);
+    line(leg.map(([x, y]) => [42 - x, y] as P), 1.8, MID);
   });
-  line(c, [[78, 92], [78, 108], [122, 108], [122, 92]]);
-  line(c, [[100, 108], [100, 126]]);
+  line([[18, 4], [15, 0]], 1.6, MID);
+  line([[24, 4], [27, 0]], 1.6, MID);
+  disc(21, 6, 4.4, MID);
+  disc(21, 16, 9.4);
+  line([[21, 8], [21, 26]], 1.4, CUT);
+  [[17, 13], [25, 13], [16, 19], [26, 19]].forEach(([x, y]) => rect(x - 1.5, y - 1.5, 3, 3, CUT));
+}
+function failure({ poly, rect, disc }: B) {
+  poly([[21, 0], [40, 26], [2, 26]]);
+  rect(19, 8, 4, 10, CUT);
+  disc(21, 21.5, 2.3, CUT);
+}
+function design({ disc, rect, poly }: B) {
+  disc(12, 9, 9, MID);
+  rect(17, 11, 15, 15);
+  poly([[31, 0], [41, 17], [22, 17]], CUT);
+  poly([[31, 2], [39, 16], [23, 16]], MID);
+}
+function frontend({ rect, line }: B) {
+  rect(3, 1, 36, 25);
+  rect(3, 6, 36, 1, CUT);
+  [6, 10, 14].forEach((x) => rect(x, 3, 2, 2, CUT));
+  line([[15, 11], [9, 16], [15, 21]], 2.4, CUT);
+  line([[27, 11], [33, 16], [27, 21]], 2.4, CUT);
+  line([[23, 10], [19, 22]], 2.4, CUT);
+}
+function snake({ line, rect, disc }: B) {
+  line([[27, 26], [34, 0]], 2, MID);
+  line([[36, 26], [43, 0]], 2, MID);
+  for (let i = 0; i < 4; i++) line([[28.8 + i * 1.75, 21 - i * 5.8], [36.8 + i * 1.75, 21 - i * 5.8]], 1.6, MID);
+  line([[2, 23], [17, 23], [20, 20], [20, 17], [17, 14], [8, 14], [5, 11], [5, 8], [8, 5], [17, 5]], 4.6);
+  disc(19, 5, 4.6);
+  rect(19, 3, 2, 2, CUT);
+  line([[23, 6], [27, 7]], 1.2, MID);
+}
+function startup({ poly, disc, rect }: B) {
+  poly([[14, 13], [7, 22], [15, 21]], MID);
+  poly([[28, 13], [35, 22], [27, 21]], MID);
+  poly([[21, 0], [27, 7], [28, 12], [27, 21], [15, 21], [14, 12], [15, 7]]);
+  disc(21, 10, 3.6, CUT);
+  disc(21, 10, 1.6, MID);
+  rect(17, 22, 8, 2, MID);
+  poly([[17, 24], [25, 24], [21, 27]]);
+}
+function casefile({ disc, line }: B) {
+  line([[26, 17], [37, 26]], 5, MID);
+  disc(18, 12, 12);
+  disc(18, 12, 9, CUT);
+  disc(18, 12, 7, MID, 5.8);
+  disc(18, 12, 4, MID, 2.8);
+  line([[18, 12], [18, 19]], 1.4, MID);
+}
+function hacking({ rect, disc }: B) {
+  disc(21, 9, 9, MID, 5);
+  rect(12, 9, 4, 4, MID);
+  rect(26, 9, 4, 4, MID);
+  rect(8, 12, 26, 14);
+  disc(21, 17.5, 3, CUT);
+  rect(19.5, 18, 3, 5, CUT);
+}
+function agent({ rect, disc }: B) {
+  rect(20, 3, 2, 3, MID);
+  disc(21, 2, 2.2);
+  rect(4, 12, 4, 8, MID);
+  rect(34, 12, 4, 8, MID);
+  rect(9, 6, 24, 20);
+  [15, 27].forEach((x) => disc(x, 13, 3, CUT));
+  rect(14, 19, 14, 4, CUT);
+  [17, 21, 25].forEach((x) => rect(x - 1, 19, 1, 4, MID));
 }
 
 const ART = [maze, brand, motion, bug, failure, design, frontend, snake, startup, casefile, hacking, agent];
 
-/** Draws event `i` fitted into a box. `weight` is the line weight in px of the target canvas. */
-export function drawEventArt(c: C, i: number, x: number, y: number, w: number, h: number, weight: number, color = "#fff") {
-  const s = Math.min(w / 200, h / 130);
-  // its own layer, so the erasing some drawings do cannot touch the rest of the canvas
-  const k = c.getTransform().a || 1;
-  const layer = document.createElement("canvas");
-  layer.width = Math.max(1, Math.ceil(208 * s * k));
-  layer.height = Math.max(1, Math.ceil(138 * s * k));
-  const l = layer.getContext("2d")!;
-  l.setTransform(s * k, 0, 0, s * k, 4 * s * k, 4 * s * k);
-  l.lineWidth = weight / s;
-  l.lineJoin = "miter";
-  l.strokeStyle = l.fillStyle = color;
-  ART[i](l);
-  c.drawImage(layer, x + (w - 208 * s) / 2, y + (h - 138 * s) / 2, 208 * s, 138 * s);
+/** The sign as a W by H bitmap, one pixel each. `keep` leaves pixels out. */
+function render(i: number, color: string, keep?: (x: number, y: number) => boolean) {
+  const b = board();
+  ART[i](b);
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = H;
+  const c = out.getContext("2d")!;
+  c.fillStyle = color;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const v = b.g[y * W + x];
+      if ((v !== LIT && v !== MID) || (keep && !keep(x, y))) continue;
+      c.globalAlpha = TONE[v];
+      c.fillRect(x, y, 1, 1);
+    }
+  return out;
+}
+
+/** Puts the bitmap in a box, sharp edged, at the largest size that fits. */
+function place(c: C, art: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
+  const s = Math.min(w / W, h / H) * FILL, smooth = c.imageSmoothingEnabled;
+  c.imageSmoothingEnabled = false;
+  c.drawImage(art, x + (w - W * s) / 2, y + (h - H * s) / 2, W * s, H * s);
+  c.imageSmoothingEnabled = smooth;
+}
+
+/** Draws event `i` fitted into a box. */
+export function drawEventArt(c: C, i: number, x: number, y: number, w: number, h: number, color = "#fff") {
+  place(c, render(i, color), x, y, w, h);
 }
 
 /**
- * Draws event `i` to fill its own canvas, part of the way: `upTo` (0 to 1) draws the lines that far;
- * `run` draws only a short dash that has travelled so many units along every line.
+ * Draws event `i` to fill its own canvas, part of the way: `upTo` (0 to 1) has that much of it assembled;
+ * `run` draws only the pixels inside a slanting band that has travelled that far.
  */
-export function traceEventArt(c: C, i: number, weight: number, color: string, { upTo = 1, run }: { upTo?: number; run?: number }) {
-  const { width: w, height: h } = c.canvas, s = Math.min(w / 208, h / 138);
-  c.setTransform(1, 0, 0, 1, 0, 0);
+export function traceEventArt(c: C, i: number, color: string, { upTo = 1, run }: { upTo?: number; run?: number }) {
+  const { width: w, height: h } = c.canvas;
   c.clearRect(0, 0, w, h);
-  c.setTransform(s, 0, 0, s, (w - 200 * s) / 2, (h - 130 * s) / 2);
-  c.lineWidth = weight / s;
-  c.strokeStyle = c.fillStyle = color;
-  const dash = run !== undefined ? [9, 260] : upTo < 1 ? [upTo * 330, 999] : [];
-  c.setLineDash(dash);
-  c.lineDashOffset = run === undefined ? 0 : -(run % 269);
-  // the solid pixels arrive one after another
-  const own = c.fillRect;
-  let n = 0;
-  c.fillRect = (x, y, a, b) => {
-    if (run === undefined && noise1(n++, 7) <= upTo) own.call(c, x, y, a, b);
-  };
-  ART[i](c);
-  c.fillRect = own;
+  const keep =
+    run !== undefined
+      ? (x: number, y: number) => {
+          const at = (x + y) - (run % 150);
+          return at > -5 && at <= 0;
+        }
+      // the pixels arrive from the top left, a little out of order
+      : upTo < 1 ? (x: number, y: number) => ((x + y) / (W + H)) * 0.75 + noise1(y * W + x, 7) * 0.25 <= upTo : undefined;
+  place(c, render(i, color, keep), 0, 0, w, h);
 }

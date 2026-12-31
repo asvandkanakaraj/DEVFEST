@@ -5,9 +5,9 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { trip } from "@/lib/trip";
 import { traceEventArt } from "./event-art";
 
-const W = 1120, H = 728, WEIGHT = 5;
+const W = 1104, H = 720;
 
-/** The event's drawing, large: it draws itself, then a pink light keeps running along its lines. */
+/** The event's drawing, large: it builds itself, then a pink light keeps sweeping across it. */
 export function LiveArt({ index, className }: { index: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
@@ -26,12 +26,12 @@ export function LiveArt({ index, className }: { index: number; className?: strin
     let t = reduced || trip.covered ? 9 : 0, drawn = -1, raf = 0, last = 0;
     const paint = () => {
       const p = Math.min(1, t / 2.2);
-      if (p !== drawn) traceEventArt(lines, index, WEIGHT, "#fff", { upTo: 1 - (1 - p) ** 2 });
+      if (p !== drawn) traceEventArt(lines, index, "#fff", { upTo: 1 - (1 - p) ** 2 });
       drawn = p;
       c.clearRect(0, 0, W, H);
       c.drawImage(lines.canvas, 0, 0);
       if (reduced || p < 1) return;
-      traceEventArt(light, index, WEIGHT + 2, pink, { run: t * 62 });
+      traceEventArt(light, index, pink, { run: t * 38 });
       c.drawImage(light.canvas, 0, 0);
     };
     const loop = (now: number) => {

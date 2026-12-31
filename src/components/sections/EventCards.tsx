@@ -25,7 +25,7 @@ function Card({ e, i, onFocus, onHover }: { e: FestEvent; i: number } & Hooks) {
           className="ecard__flip" aspectRatio="auto" active={on} gridSize={12} pixelColor="var(--white)" pattern="ripple" randomness={0.4} animationStepDuration={0.2}
           firstContent={
             <div className="ecard__face">
-              <EventArt index={i} weight={5} className="ecard__art" />
+              <EventArt index={i} className="ecard__art" />
               <span className="ecard__foot">
                 <span><span className="ecard__name">{e.name}</span><span className="ecard__line">{e.kind === "Workshop" ? <em>Workshop</em> : e.tagline}</span></span>
                 <Arrow />
