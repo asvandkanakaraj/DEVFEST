@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { events, type FestEvent } from "@/content/events";
 import { api, ApiError } from "./api";
+import { overlap, slotOf, whenOf } from "./slots";
 
 /*
  * Who is signed in, and their registrations and teams, all from the backend (openapi.json). Signing in,
@@ -14,8 +15,8 @@ export type Member = { invitation_id: number | null; user_id: number; name: stri
 export type Team = { is_lead: boolean; lead: { id: number; name: string; email: string }; members: Member[]; can_register: boolean };
 export type Found = { id: number; name: string; email: string; department: string; year: number };
 
-type Session = { state: "loading" | "in" | "out" | "down"; user: User | null; unread: number; list: Remote[] };
-const LOADING: Session = { state: "loading", user: null, unread: 0, list: [] };
+type Session = { state: "loading" | "in" | "out" | "down"; user: User | null; unread: number; list: Remote[]; /** The numbers of the events they hold a ticket for. */ mine: number[] };
+const LOADING: Session = { state: "loading", user: null, unread: 0, list: [], mine: [] };
 let session = LOADING;
 let asked = false;
 const listeners = new Set<() => void>();
@@ -27,12 +28,14 @@ async function load() {
     const me = await api<{ authenticated: boolean; user: User | null }>("/auth/me");
     if (!me.authenticated || !me.user) next = { ...LOADING, state: "out" };
     else {
-      const [list, notes] = await Promise.all([
+      const [list, notes, held] = await Promise.all([
         api<{ items: Remote[] }>("/events/active?page_size=100"),
         // the count on the inbox is not worth failing the page for
         api<{ unread_count: number }>("/notifications?unread_only=true&page_size=1").catch(() => null),
+        // without it the page still names the events at the same time
+        api<{ tickets: { status: string; event: { id: number } }[] }>("/my-tickets").catch(() => null),
       ]);
-      next = { state: "in", user: me.user, list: list.items, unread: notes?.unread_count ?? 0 };
+      next = { state: "in", user: me.user, list: list.items, unread: notes?.unread_count ?? 0, mine: (held?.tickets ?? []).filter((t) => t.status !== "CANCELLED").map((t) => t.event.id) };
     }
   } catch (e) {
     next = { ...LOADING, state: e instanceof ApiError && e.status === 401 ? "out" : "down" };
@@ -63,19 +66,33 @@ const plain = (name: string) => name.toLowerCase().replace(/&/g, "and").replace(
 /** The backend's entry for an event: by its number where one is written down, otherwise by its name. */
 const remoteOf = (e: FestEvent, list: Remote[]) => list.find((r) => (e.id ? r.id === e.id : plain(r.name) === plain(e.name)));
 
-/** An event as the pages show it: what the backend knows wins over the written text. */
-export function useShown(index: number): FestEvent {
-  const e = events[index], r = remoteOf(e, useSession().list);
+function shown(e: FestEvent, list: Remote[]): FestEvent {
+  const r = remoteOf(e, list);
   if (!r) return e;
-  const [date, time] = e.when.split(", ");
+  const [date, time] = e.when.split(", "), [from, to] = time.split(" to "), both = r.event_start_time && r.event_end_time;
   return {
     ...e,
-    when: `${r.event_date || date}, ${r.event_start_time && r.event_end_time ? `${r.event_start_time} to ${r.event_end_time}` : time}`,
+    when: whenOf(r.event_date || date, both ? r.event_start_time : from, both ? r.event_end_time : to),
     where: r.venue_name || e.where,
     team: { min: r.min_team_size, max: r.max_team_size },
     // the unit of a fee above zero is the backend's, so only "free" is taken over
     fee: r.registration_fee ? e.fee : 0,
   };
+}
+/** An event as the pages show it: what the backend knows wins over the written text. */
+export const useShown = (index: number) => shown(events[index], useSession().list);
+
+/** The whole programme: each event with its time, the events that overlap with it, and whether the student is in it. */
+export function usePlan() {
+  const { list, mine } = useSession();
+  return useMemo(() => {
+    const all = events.map((e) => {
+      const s = shown(e, list), r = remoteOf(e, list);
+      // a time from the backend that cannot be read must not hide a clash
+      return { event: s, slot: slotOf(s.when) ?? slotOf(e.when), booked: !!r && mine.includes(r.id) };
+    });
+    return all.map((a, i) => ({ ...a, clashes: all.flatMap((b, k) => (k !== i && overlap(a.slot, b.slot) ? [k] : [])) }));
+  }, [list, mine]);
 }
 
 /** Where the student stands with one event. */
@@ -132,7 +149,11 @@ export function useEntry(index: number): { entry: Entry; user: User | null; relo
 /* ---- actions: each throws an ApiError with the message to show ---- */
 
 /** Alone without `members`; a team with the numbers of those who accepted. */
-export const register = (event: number, members?: number[]) => api(`/events/${event}/registration`, { method: "POST", body: members && { member_ids: members } });
+export async function register(event: number, members?: number[]) {
+  await api(`/events/${event}/registration`, { method: "POST", body: members && { member_ids: members } });
+  session = { ...session, mine: [...session.mine, event] };
+  listeners.forEach((l) => l());
+}
 export const invite = (event: number, user: number) => api(`/events/${event}/team/invitations`, { method: "POST", body: { user_id: user } });
 export const withdraw = (invitation: number) => api(`/team-invitations/${invitation}`, { method: "DELETE" });
 export const disband = (event: number) => api(`/events/${event}/team`, { method: "DELETE" });

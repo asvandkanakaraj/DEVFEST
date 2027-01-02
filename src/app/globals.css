@@ -205,6 +205,91 @@ body {
 @container (min-width: 13rem) { .ecard__line, .ecard__foot svg { display: block; } }
 .twelve[data-quick] .twelve__cards .ecard.ecard { transition: none; }
 
+/* ---- the timetable: time runs across on wide screens and down on phones ---- */
+.plan { padding-block: clamp(3rem, 8vh, 5.5rem); }
+.plan__all { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.25rem, 2.6vh, 1.75rem); }
+.plan__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem var(--gap); }
+.plan__top .title { width: min(100%, 38rem); }
+/* --t: how far the time line has run, 0 to 1. Every event is as long as the time line has made it. */
+.plan__day { --t: 1; display: grid; }
+.plan__day h3 { margin: 0; font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.03em; }
+.plan__hours { position: relative; color: var(--soft); font-size: 0.9375rem; line-height: 1; }
+.plan__hours > * { position: absolute; white-space: nowrap; }
+.plan__now { z-index: 1; padding: 0.3rem 0.45rem; border-radius: 99px; background: var(--pink); color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.3s; }
+.plan__field { position: relative; margin: 0; padding: 0; list-style: none; }
+.plan__line { position: absolute; z-index: 1; background: var(--pink); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.plan__day[data-run] :is(.plan__now, .plan__line) { opacity: 1; }
+.plan__block { --cut: clamp(0, (var(--b) - var(--t)) / (var(--b) - var(--a)), 1); position: absolute; box-sizing: border-box; padding: 2px; container-type: inline-size; }
+.plan__block button {
+  --fill: var(--white); position: relative; display: flex; align-items: center; gap: 0.2rem 0.75rem; box-sizing: border-box; width: 100%; height: 100%; padding: 0 0.85rem; overflow: hidden;
+  border: 0; border-radius: 0.6rem; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24); color: var(--white);
+  background: linear-gradient(var(--fill) 0 0) left / 0% 100% no-repeat #1b181f;
+  font: 500 0.9375rem / 1.2 var(--font-mona), sans-serif; text-align: left; cursor: pointer; transition: background-size 0.45s var(--out), color 0.2s, box-shadow 0.25s, background-color 0.25s;
+}
+.plan__name { min-width: 0; font-size: 1.0625rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; background: linear-gradient(currentColor 0 0) left 55% / 0% 2px no-repeat; transition: background-size 0.45s var(--out); }
+.plan__time { flex: none; margin-left: auto; opacity: 0.72; }
+
+.plan__block[data-booked="true"] button { --fill: var(--pink); }
+.plan__block[data-booked="true"]:not([data-state="off"], [data-state="out"]) button, .plan__block:is([data-state="on"], [data-state="in"]) button { background-size: 100% 100%; box-shadow: none; color: var(--ink); }
+.plan__block:is([data-state="off"], [data-state="out"]) button { background-color: #0c0b0e; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13); color: rgb(255 255 255 / 0.45); }
+.plan__block[data-state="clash"]:not([data-booked="true"]) button { box-shadow: inset 0 0 0 2px var(--pink); }
+/* in your own schedule: a plus that turns into a tick, or a line through what clashes */
+.plan__block i { display: none; position: relative; flex: none; width: 0.9rem; height: 0.9rem; }
+.plan__board[data-mine="true"] .plan__block:is([data-state="open"], [data-state="in"]) i { display: block; }
+.plan__block i::before, .plan__block i::after { content: ""; position: absolute; border-radius: 2px; background: currentColor; transition: transform 0.35s var(--out); }
+.plan__block i::before { left: 0; top: calc(50% - 1.5px); width: 100%; height: 3px; }
+.plan__block i::after { top: 0; left: calc(50% - 1.5px); width: 3px; height: 100%; }
+.plan__block[data-state="in"] i::before { transform: translate(-28%, 20%) rotate(45deg) scaleX(0.5); }
+.plan__block[data-state="in"] i::after { transform: translate(40%, 0) rotate(40deg); }
+.plan__block[data-state="out"] .plan__name { background-size: 100% 2px; }
+@container (max-width: 20rem) { .plan__time { display: none; } .plan__block i { margin-left: auto; } }
+.plan__block button:active { scale: 0.98; }
+.plan__note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.9rem 1.75rem; }
+.plan__note p { flex: 1 1 18rem; margin: 0; max-width: 70ch; color: var(--soft); font-size: 1.0625rem; line-height: 1.4; }
+.plan__note b { display: block; color: var(--white); font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.025em; }
+@media (min-width: 64rem) {
+  .plan__day { --lane-h: clamp(2.6rem, 5.6vh, 3.1rem); grid-template-columns: 5.5rem minmax(0, 1fr); border-top: 1px solid var(--rule); }
+  .plan__day:first-child { border-top: 0; }
+  .plan__day:last-child { border-bottom: 1px solid var(--rule); }
+  .plan__day h3 { grid-area: 2 / 1; padding-top: 1.1rem; }
+  .plan__hours { grid-area: 1 / 2; height: 1.75rem; }
+  .plan__day:not(:first-child) .plan__hours { display: none; }
+  .plan__hours > * { left: calc(var(--a) * 100%); transform: translateX(-50%); }
+  .plan__hours span:last-of-type { transform: translateX(-100%); }
+  .plan__now { --a: var(--t); top: -0.3rem; }
+  .plan__line { left: calc(var(--t) * 100%); width: 2px; inset-block: -0.5rem; }
+  .plan__field { grid-area: 2 / 2; box-sizing: content-box; height: calc(var(--lanes) * var(--lane-h)); border-block: 0.5rem solid transparent; background: linear-gradient(90deg, var(--rule) 1px, transparent 0) 0 0 / calc(100% / var(--hours)) 100% border-box; }
+  .plan__day:first-child .plan__field { box-shadow: 0 -1px var(--rule); }
+  .plan__block { left: calc(var(--a) * 100%); width: calc((var(--b) - var(--a)) * 100%); top: calc(var(--lane) * var(--lane-h)); height: var(--lane-h); clip-path: inset(0 calc(var(--cut) * 100%) 0 0); }
+  .plan__note { min-height: 4.5rem; }
+}
+@media (max-width: 63.99rem) {
+  .plan__board { display: grid; gap: 1.75rem; }
+  .plan__day { grid-template-columns: 2.9rem minmax(0, 1fr); row-gap: 1rem; }
+  .plan__day h3 { grid-column: 1 / -1; }
+  .plan__hours > * { top: calc(var(--a) * 100%); transform: translateY(-50%); font-size: 0.8125rem; }
+  .plan__now { --a: var(--t); left: -0.4rem; }
+  .plan__line { top: calc(var(--t) * 100%); height: 2px; inset-inline: 0; }
+  .plan__field { height: calc(var(--hours) * 2.9rem); background: linear-gradient(var(--rule) 1px, transparent 0) 0 0 / 100% calc(100% / var(--hours)); }
+  .plan__block { top: calc(var(--a) * 100%); height: calc((var(--b) - var(--a)) * 100%); left: calc(var(--lane) * 100% / var(--lanes)); width: calc(100% / var(--lanes)); clip-path: inset(0 0 calc(var(--cut) * 100%) 0); }
+  .plan__block button { flex-direction: column; align-items: flex-start; padding: 0.5rem 0.35rem; font-size: 0.8125rem; letter-spacing: -0.02em; }
+  .plan__block .plan__name { font-size: clamp(0.6875rem, 3vw, 1.25rem); letter-spacing: -0.05em; hyphens: auto; background: none; text-decoration: line-through 2px transparent; transition: text-decoration-color 0.3s; }
+  .plan__block[data-state="out"] .plan__name { text-decoration-color: currentColor; }
+  .plan__block .plan__time { display: block; flex: none; margin: 0; }
+  .plan__block i { margin: auto 0 0; }
+  /* the answer stays in view while a day is being looked at */
+  .plan__note[data-on="true"] { position: sticky; z-index: 2; bottom: 0; padding-block: 0.9rem; background: var(--ink); border-top: 1px solid var(--rule); }
+}
+.plan--over { box-sizing: border-box; width: min(78rem, 100vw - 2 * var(--pad)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: clamp(1.25rem, 2.2vw, 2rem); overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 1.25rem; background: var(--ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24); color: var(--white); }
+.plan--over::backdrop { background: rgb(6 5 7 / 0.82); }
+.plan--over[open] { animation: plan-in 0.5s var(--out); }
+.plan--over .plan__top { padding-right: 4rem; }
+@keyframes plan-in { from { opacity: 0; transform: translateY(2.5rem); } }
+.plan__close { position: absolute; top: clamp(1.25rem, 2.2vw, 2rem); right: clamp(1.25rem, 2.2vw, 2rem); display: grid; place-items: center; width: 3rem; height: 3rem; border: 0; border-radius: 99px; background: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4); color: var(--white); cursor: pointer; transition: background-color 0.2s, color 0.2s; }
+.plan__close:hover { background: var(--white); color: var(--ink); }
+.plan__close svg { width: 1.25rem; }
+@media (max-width: 47.99rem) { .plan--over { width: calc(100vw - 1rem); } .plan--over .plan__note.plan__note { bottom: -1.25rem; margin-bottom: -1.25rem; padding-bottom: 1.25rem; } }
+
 /* ---- faq ---- */
 .faq { padding-block: clamp(4rem, 10vh, 7rem); }
 .faq .grid12 { row-gap: clamp(2rem, 3.5vw, 3rem); }
@@ -267,6 +352,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .progress { display: none; }
   *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  /* titles measure themselves right after a change of size */
+  .title .title__line > span { transition: none !important; }
 }
 .tl__copy--a { color: var(--ink); }
 
@@ -443,6 +530,15 @@ body {
 
 .reg__ask { margin: 0; font-size: clamp(1.75rem, 3.4vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -0.045em; overflow-wrap: anywhere; }
 .reg__asked { margin: 0; padding: 1.1rem 1.25rem; box-shadow: inset 0 0 0 2px var(--pink); }
+.clash { display: grid; justify-items: start; gap: 0.9rem; }
+.clash p { margin: 0; color: var(--soft); font-weight: 600; }
+.clash ul { width: 100%; margin: 0; padding: 0; list-style: none; }
+.clash li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1rem; padding: 0.7rem 0; border-top: 1px solid var(--rule); }
+.clash a { color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; }
+.clash a:hover { color: var(--pink); }
+.clash li span { color: var(--soft); }
+.clash[data-booked="true"] { padding: 1.25rem; box-shadow: inset 0 0 0 2px var(--pink); }
+.clash[data-booked="true"] p { color: var(--white); font-size: var(--heading); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; }
 .reg__who { display: flex; align-items: center; gap: 1.1rem; }
 .reg__who .avatar { width: 4rem; height: 4rem; }
 .reg__who p { flex: 1; min-width: 0; margin: 0; display: grid; line-height: 1.35; }

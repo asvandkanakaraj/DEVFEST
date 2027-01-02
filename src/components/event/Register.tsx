@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { Avatar } from "@/components/account/Avatar";
+import { PlanButton } from "@/components/plan/PlanButton";
 import { Btn } from "@/components/ui/Btn";
 import { events } from "@/content/events";
 import { ApiError, signInHref } from "@/lib/api";
 import { disband, invite, register, retry, useEntry, useShown, withdraw, type Entry, type Found, type Member, type User } from "@/lib/store";
+import { Clash, useBooked } from "./Clash";
 import { TeamPicker } from "./TeamPicker";
 import { Ticket, type Mate } from "./Ticket";
 
@@ -90,6 +92,9 @@ export function Register({ index }: { index: number }) {
   const open = entry.state === "open" ? entry : null;
   const done = open?.registration.registered ? open.registration : null;
   const team = open?.team;
+  const booked = useBooked(index);
+  const [agreed, setAgreed] = useState(false);
+  const ask = !!open && !done && booked.length > 0 && !agreed;
   return (
     <section id="register" className="ev__sec reg ink" aria-labelledby="register-title">
       <div className="grid12">
@@ -115,12 +120,14 @@ export function Register({ index }: { index: number }) {
               <div><Btn href="/profile/tickets/">My tickets</Btn></div>
             </>
           )}
-          {open && !done && user && <Form key={open.remote.id} index={index} open={open} user={user} reload={reload} />}
+          {open && !done && !ask && user && <Form key={open.remote.id} index={index} open={open} user={user} reload={reload} />}
+          {!done && <Clash index={index} onAgree={ask ? () => setAgreed(true) : undefined} />}
+          <PlanButton index={index} />
         </div>
         <Ticket
           index={index} event={e} lead={team?.lead.name ?? user?.name} size={team ? team.members.filter((m) => m.user_id !== team.lead.id && holding(m)).length + 1 : 1}
           mates={team?.members.filter((m) => m.user_id !== team.lead.id && holding(m)).map(mateOf)}
-          status={!done ? "Draft" : done.status === "PENDING" ? "Unpaid" : e.fee ? "Paid" : "Free"}
+          status={!done ? "Draft" : done.status === "PENDING" ? "Unpaid" : e.fee === 0 ? "Free" : "Paid"}
         />
       </div>
     </section>
