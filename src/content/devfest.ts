@@ -12,6 +12,7 @@ export const site = {
   nav: [
     { label: "My tickets", href: "/profile/tickets/" },
     { label: "Events", href: "/#events" },
+    { label: "Event schedule", href: "/#schedule" },
   ],
 };
 

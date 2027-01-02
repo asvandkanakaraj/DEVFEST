@@ -94,7 +94,7 @@ body {
 .hero > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .header { position: absolute; z-index: 5; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 1.5rem max(var(--pad), calc((100vw - 100rem) / 2 + var(--pad))); }
 .header__logo { display: block; height: 2.75rem; width: auto; }
-.nav__t { visibility: visible; font: inherit; }
+.nav__t { visibility: visible; font: inherit; white-space: nowrap; }
 .header__end { display: flex; align-items: center; gap: 1.75rem; }
 .header nav { display: flex; gap: 2.25rem; font-weight: 700; letter-spacing: -0.01em; }
 .hero__copy { position: relative; z-index: 2; height: 100%; align-content: center; padding-block: 5rem 34vh; row-gap: 0; pointer-events: none; }
@@ -340,7 +340,7 @@ body {
   .title__set--narrow { display: block; }
   .header { flex-direction: column-reverse; align-items: stretch; gap: 0.9rem; padding-block: 1.1rem; }
   .header__end { flex-direction: row-reverse; justify-content: space-between; }
-  .header nav { gap: 1.75rem; }
+  .header nav { justify-content: space-between; gap: 0.75rem; font-size: clamp(0.75rem, 3.9vw, 1rem); }
   .ev__top .header__logo { display: none; }
   .ev .acct__me span { display: none; }
   .hero__copy { align-content: start; padding-top: 9rem; }
